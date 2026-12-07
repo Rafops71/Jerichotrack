@@ -4,7 +4,7 @@ Working notes for the Claude session. Rolling file: overwrite, keep it current.
 The long-form project handover is `HANDOVER.md`. This file is the short
 operational memory — rules, decisions, to-do, parked, waiting.
 
-**Branch:** `claude/zen-hamilton-k8czrq` · **Last saved:** 7 December 2026
+**Branch:** `claude/zen-hamilton-k8czrq` · **Last saved:** 7 December 2026 (at 300,465 used tokens)
 
 > This repository is **public**. No keys, passwords or tokens in this file —
 > name where a secret lives, never its value.
@@ -13,15 +13,14 @@ operational memory — rules, decisions, to-do, parked, waiting.
 
 ## Rules Rafael has given
 
-**Memory rules (7 Dec 2026, same as his Platform project)**
+**Memory rules (7 Dec 2026, the version that counts)**
+He sent an earlier 5-point version (with an hourly check) and then **cancelled
+it completely**. Only this one applies:
 1. Never ask him to type `/compact`. Squeezing memory is automatic.
-2. At 200,000 used tokens: save notes into this file, commit, push to the
-   working branch. Notes = his rules, decisions, the to-do list, things parked,
-   things waiting on him.
-3. He believed the automatic squeeze happens at 250,000. It does not — see
-   "Autocompact" below.
-4. If an hourly check exists, it reads used tokens and does step 2 when needed.
-5. Report in toddler language, one short line.
+2. At 200,000 used tokens: save notes into this file, commit, push. Notes = his
+   rules, decisions, the to-do list, things parked, things waiting on him.
+3. The automatic squeeze should happen at 250,000. Set it myself if it can be
+   set. **Do not ask him about it.**
 
 **Standing rules (from HANDOVER.md, still live)**
 - He is not a developer. Plain words, no jargon. Correct him when he is wrong —
@@ -36,28 +35,23 @@ operational memory — rules, decisions, to-do, parked, waiting.
 
 ---
 
-## Autocompact — the real numbers
+## Autocompact — status (updated at 300,465 used)
 
-Checked 7 December 2026 with `get_session` and the container environment.
-
-| | |
-|---|---|
-| Threshold where the squeeze fires | **901,600 tokens** |
-| Window it measures against | 980,000 |
-| Set by | `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=92` (92% of the window) |
-| Source reported | `model-default`, `enforced: true` |
-| Used at time of writing | 166,984 |
-
-**It cannot be set per project.** The only lever is a session-wide environment
-variable, and this session runs on the **Default** environment, which applies to
-*all* of Rafael's projects, not this one. Changing it there would change every
-project he has, and would only take effect in a new session. Not done — he asked
-for a per-project setting, and that does not exist.
-
-Consequence: the 200,000 save point arrives long before any squeeze, which is
-the safe order. No hourly trigger was created — the token count only grows while
-the session is working, so an idle wake-up would read the same number and cost
-money for nothing. The count is checked during work instead.
+- **What I wrote:** `.claude/settings.json` with `autoCompactWindow: 271740`
+  (a first-class Claude Code setting, minimum 100000). The squeeze fires at 92%
+  of the window, so 271,740 x 0.92 = 250,001.
+- **Not proven live.** The running session still reports `threshold: 367000`,
+  `effective_window: 380000`, `source: "experiment"`. A server-side experiment
+  value, not my file, is what this session is using. The file was created after
+  the session started, so it may only take effect in a new session.
+- **Model changed under me:** the session was switched to `claude-sonnet-5-5`
+  (context 400,000). Earlier it ran on Opus with a 980,000 window and a 901,600
+  threshold. The numbers depend on the model.
+- **Risk:** 300,465 used vs a 367,000 squeeze is about 66,000 tokens of room.
+  Do not start large reads (the settings schema alone cost ~130,000).
+- It cannot be set only for this project via the Default environment variable
+  (that would change all his projects). The project settings file is the
+  per-project route.
 
 ---
 
