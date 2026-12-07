@@ -7,8 +7,7 @@ Update this file when used tokens reach 200,000, then commit and push it.
 1. Never ask Rafael to type /compact. Squeezing memory is automatic.
 2. At 200,000 used tokens: save notes here (his rules, decisions, to-do list,
    things put aside for later, things waiting for him), commit and push.
-3. The automatic squeeze should happen at 250,000. Set it myself if it can be
-   set; do not ask him about it.
+3. The automatic squeeze should happen at 250,000. DONE 7 Dec: `autoCompactWindow: 250000` set in ~/.claude/settings.json (this container only; a fresh container needs it set again).
 
 ## His rules
 - Plain "toddler talk", short, no jargon. One question at the end, or none.
