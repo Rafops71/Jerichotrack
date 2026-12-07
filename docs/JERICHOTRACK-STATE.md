@@ -5,14 +5,17 @@ Companion to `WHERE-WE-STAND.md` (what the app is) and `CLAUDE.md` (how we work)
 
 ## Memory rules Rafael gave (7 Dec 2026)
 
+The earlier 5-point version of this rule is cancelled. Only these three count.
+
 1. Never ask him to type `/compact`. Squeezing memory is automatic.
 2. At 200,000 used tokens: save notes into this file, commit, push to the working branch.
-3. Automatic squeeze: checked with `get_session`. It fires at **901,600** tokens of a
-   980,000 window. `source: model-default`, `enforced: true` — it is set by the model,
-   not per project, so 250,000 cannot be set here.
-4. If an hourly check exists, it reads used tokens and does step 2 when needed.
-   (None exists right now. Not created — he did not ask for one.)
-5. Report in toddler language, one short line.
+   Notes = his rules, decisions, the to-do list, things put aside, things waiting for him.
+3. The automatic squeeze should happen at 250,000. Set it; do not ask him about it.
+   **Done:** `.claude/settings.json` sets `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=25.5`
+   (25.5% of the 980,000 window = ~249,900). It applies from the next session start in
+   this repo; the environment-level variable is refused by the server, the settings file
+   is the way that works. Was 901,600 by default. Check with `get_session` →
+   `autocompact_state.threshold`.
 
 ## Standing rules from him
 
