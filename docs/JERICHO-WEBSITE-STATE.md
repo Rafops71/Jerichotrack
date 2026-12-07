@@ -20,7 +20,7 @@ work survives a memory squeeze. Last saved 7 Dec 2026 at ~163k used tokens.
 - **Talk to him in plain language.** Short questions with multiple-choice
   answers. He is not a developer. Long technical questions do not work.
 - **Do not append unrequested advice.** He asked me to stop doing that.
-- **Memory rule (7 Dec):** never ask him to type /compact; save these notes at
+- **Memory rule (7 Dec, replaces the earlier one):** never ask him to type /compact; at 200,000 used tokens save notes into this file, commit and push; automatic squeeze should happen at 250,000 (set via `.claude/settings.json`, do not ask him about it).
   200k used tokens; report in toddler language, one short line.
 
 ## What the site is
