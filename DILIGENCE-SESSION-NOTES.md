@@ -95,3 +95,25 @@ not skip it again.
   count and sources found, and a "not checked: sanctions" line, PDF
   "what this report did not check" box. Rafael has not chosen.
 - CLAUDE.md still says "46 of 50"; Diligence adds a third checklist (8 items).
+
+---
+
+## UPDATE 12 Dec 2026 (late) - provider switch, where things stand
+
+**Blocker found:** Mistral free accounts have NO API use any more (403 tier_not_allowed / 402 code 2314 / 429 with limit 0). Not a bug in Diligence. Paying Mistral was NOT chosen (Rafael: free, no credit card only).
+
+**Councils:** Decision Council ran twice. Lesson: I first gave it my own options instead of asking for ITS ideas, and invented "Europe" and "no training on prompts" requirements Rafael never had. Rafael does NOT care about data retention (his own tool for checking potential clients, no secrets). Do not raise privacy/retention again, do not warn him about pasting keys, show keys in full.
+ChatGPT/DeepSeek/Grok were also consulted; none found a fully verified free option. Verified from official pages: Cloudflare Workers AI 10,000 free neurons/day (about 3-5 Diligence searches/day with gpt-oss-120b); Gemini free (limits only visible in his Google account, "not guaranteed"); EXAONE (LG) free API.
+
+**Chosen path:** Worker tries EXAONE first, then Cloudflare Workers AI (binding named `AI`), then Mistral (only if key present).
+- File: `diligence-worker-v14-exaone.js` (full Worker, on branch `claude/vigilant-hypatia-zwdjd0`, NOT merged). Only `callMistral(env, ...)` changed plus request checks and "AI service error" wording. Syntax-checked; tested with fake services only.
+- EXAONE facts (docs.exaone.ai, checked): endpoint `https://api.exaone.ai/v1/chat/completions`, model `k-exaone`, OpenAI-compatible, 1,048,576 token context, ALWAYS reasons: default `reasoning_effort` is max and burned all 8000 tokens with empty answer in 162 s on a 9.6K-token test; with `reasoning_effort: "low"` it answered correctly in 8.6 s. Worker now sends `reasoning_effort:"low"` to EXAONE. Real limits seen in response headers: 1 request/second, 60/min, 86,400/day. Token limits not published. Terms: non-commercial use only; LG may train on inputs by default; LG can end the model any time ("technical validation model"). Rafael accepts all this.
+- Rafael created a free EXAONE key (he pasted it in chat; NOT stored in the repo). He deployed the new Worker code (pasted from the copy-button artifact https://claude.ai/artifact/Td5sKfr2d7WjuevBGGysKW, built from the saved file) and added secret `EXAONE_API_KEY` (first typo `EXAONE_API_KE`, he fixed it). He was about to run his first real search.
+- NOT yet done: optional AI binding named `AI` (Cloudflare fallback) - not confirmed added.
+
+**Next steps:**
+1. Wait for his search result (screenshot of banner or error text). Expected checks: report appears; grey "Insufficient evidence" when few sources; "Check Failed"/"Not Checked" labels; no empty-answer / "cut off" errors (EXAONE reasoning may eat max_tokens: if "truncated" appears, lower reasoning or raise max_tokens).
+2. If EXAONE misbehaves or limits bite, add the Cloudflare `AI` binding (Settings > Bindings) or try Gemini free.
+3. Page change on the branch (not merged): `Diligence.html` now says "no permission or credit" for 402/403 and only says "check Worker URL" when the Worker is unreachable (robot diligence 8/8). Needs his approval to merge to main.
+4. Not yet approved/offered: phone-layout/summary improvements, 2 more robot checks, updating CLAUDE.md/ROBOT.md for Diligence checklist, merging this notes file to main.
+5. Worker code still is not in the repo's main; the copy on the branch is the source of truth.
