@@ -2200,7 +2200,14 @@ async function runResearch() {
     raw = await callWorker(prompt, company, country, keyPerson, website, collectDocIdentifiers());
     finishProgress();
   } catch (err) {
-    raw = { error: true, rawText: 'Request failed: ' + (err?.message || 'Unknown error') + '. Check that your Worker URL is correct and the Worker is deployed.' };
+    const msg = String(err?.message || 'Unknown error');
+    const noAccess = /status (402|403)\b|tier_not_allowed|billing_no_api_budget|subscription/i.test(msg);
+    const hint = noAccess
+      ? ' The AI service refused the request because the account behind your Worker has no permission or credit for this AI model. Retrying will not help. The account or the AI provider has to be changed.'
+      : (/status (4\d\d|5\d\d)/.test(msg)
+          ? ' The Worker answered, but the AI service behind it reported a problem.'
+          : ' The page could not reach the Worker. Check that the Worker address is correct and the Worker is deployed.');
+    raw = { error: true, rawText: 'Request failed: ' + msg + '.' + hint };
   }
 
   stopTimer();
