@@ -603,6 +603,7 @@ text-align: center;
 .score-pill.green { color: var(--green-soft); }
 .score-pill.amber { color: var(--amber); }
 .score-pill.red { color: var(--red-soft); }
+.score-pill.gray { color: #64748b; }
 .history-btns { display: flex; gap: 8px; }
 
 .doc-upload-area {
@@ -2466,7 +2467,7 @@ function normalizeReport(obj) {
         description: normalizeScalar(f.description) || '',
         confidence: safeConfidence(normalizeScalar(f.confidence))
       };
-    });
+    }).filter(function (f) { return f && typeof f === 'object'; });
   }
 
   if (Array.isArray(safe.conflicts)) {
@@ -2477,7 +2478,7 @@ function normalizeReport(obj) {
         claimed: normalizeScalar(c.claimed) || '',
         found: normalizeScalar(c.found) || ''
       };
-    });
+    }).filter(function (c) { return c && typeof c === 'object'; });
   }
 
   if (Array.isArray(safe.people)) {
@@ -2487,7 +2488,7 @@ function normalizeReport(obj) {
       Object.keys(p).forEach(function (k) { np[k] = normalizeScalar(p[k]); });
       if (np.confidence !== undefined) np.confidence = safeConfidence(np.confidence);
       return np;
-    });
+    }).filter(function (p) { return p && typeof p === 'object'; });
   }
 
   if (safe.selfCheck && typeof safe.selfCheck === 'object' && Array.isArray(safe.selfCheck.unsupportedClaims)) {
@@ -2678,7 +2679,7 @@ function renderResults(result) {
     <div class="score-banner ${colorClass}">
       <div class="score-left">
         <div class="score-company">${escapeHtml(result.company)}</div>
-        <div class="score-meta">${escapeHtml(result.country)} · ${escapeHtml(result.sectors?.join(', ') || 'General')} · ${formatDate(result.date)}</div>
+        <div class="score-meta">${escapeHtml(result.country)} · ${escapeHtml((Array.isArray(result.sectors) ? result.sectors.join(', ') : '') || 'General')} · ${formatDate(result.date)}</div>
       </div>
       <div class="score-right">
         <div class="score-number">${score}</div>
@@ -2904,13 +2905,13 @@ function renderHistory() {
 
   el.innerHTML = '<div class="history-list">' + researchHistory.map((h, i) => {
     const score = h.raw?.score ?? '—';
-    const colorClass = typeof score === 'number' ? (score >= 76 ? 'green' : score >= 60 ? 'amber' : 'red') : '';
+    const colorClass = typeof score === 'number' ? riskBand(score, h.raw).cls : '';
     const runs = h.runs ? h.runs.length + 1 : 1;
     return `
       <div class="history-item">
         <div class="history-left">
           <div class="history-company">${escapeHtml(h.company)}</div>
-          <div class="history-meta">${escapeHtml(h.country)} · ${escapeHtml(h.sectors?.join(', ') || 'General')} · Last run: ${formatDate(h.date)} · ${runs} run${runs > 1 ? 's' : ''}</div>
+          <div class="history-meta">${escapeHtml(h.country)} · ${escapeHtml((Array.isArray(h.sectors) ? h.sectors.join(', ') : '') || 'General')} · Last run: ${formatDate(h.date)} · ${runs} run${runs > 1 ? 's' : ''}</div>
         </div>
         <div class="history-right">
           <div class="score-pill ${colorClass}">${escapeHtml(score)}</div>
@@ -2964,16 +2965,25 @@ function loadFromHistory(i) {
 
 async function rerunFromHistory(i) {
   const h = researchHistory[i];
+  if (!h) return;
   document.getElementById('companyName').value = h.company;
   document.getElementById('companyCountry').value = h.country;
   document.getElementById('companyWebsite').value = h.website || '';
   document.getElementById('keyPerson').value = h.keyPerson || '';
   showView('search', document.querySelector('.nav-btn'));
+  const before = currentResult;
   await runResearch();
-  if (!researchHistory[i].runs) researchHistory[i].runs = [];
-  researchHistory[i].runs.push({ date: new Date().toISOString(), score: currentResult.raw?.score });
-  researchHistory[i].date = new Date().toISOString();
-  researchHistory[i].raw = currentResult.raw;
+  // Only touch the saved entry if a new run really finished without error.
+  if (!currentResult || currentResult === before || !currentResult.raw || currentResult.raw.error) return;
+  const runDate = currentResult.date;
+  if (!h.runs) h.runs = [];
+  h.runs.push({ date: runDate, score: currentResult.raw.score });
+  h.date = runDate;
+  h.raw = currentResult.raw;
+  // runResearch already saved the new run as its own entry; drop that duplicate.
+  for (let k = researchHistory.length - 1; k >= 0; k--) {
+    if (researchHistory[k] !== h && researchHistory[k].date === runDate) researchHistory.splice(k, 1);
+  }
   localStorage.setItem('jdd_history', JSON.stringify(researchHistory));
 }
 
@@ -3084,7 +3094,7 @@ function exportPDF() {
 <div class="header">
   <div style="font-family:monospace;font-size:11px;letter-spacing:3px;color:var(--red);margin-bottom:12px;">STRICTLY CONFIDENTIAL</div>
   <div class="co-name">${E(currentResult.company)}</div>
-  <div class="meta">${E(currentResult.country)} · ${E(currentResult.sectors?.join(', ') || 'General')} · Report Date: ${formatDate(currentResult.date)}</div>
+  <div class="meta">${E(currentResult.country)} · ${E((Array.isArray(currentResult.sectors) ? currentResult.sectors.join(', ') : '') || 'General')} · Report Date: ${formatDate(currentResult.date)}</div>
   <div class="meta" style="margin-top:4px;">Prepared by: Jericho Due Diligence Engine</div>
   <div class="score-box ${band.cls}" style="margin-top:16px;">
     <div class="score-num">${score}/100</div>
