@@ -3,8 +3,10 @@
   Diligence-v33.html
   Jericho Due Diligence Engine - front end - VERSION v33
   Previous version: v32.  Pairs with Cloudflare Worker diligence-worker-v14.js
-  (NO Worker change is required for v33 - front-end only, and nothing here
-  touches the network at all).
+  (NO Worker change is required for v33 - front-end only. The two new check
+  groups below run on the device and send nothing. The page as a whole does use
+  the network: research and document review go to the Worker, and pdf.js,
+  the OCR engine and fonts are loaded from public CDNs).
 
   New in v33 - two deterministic check groups that run entirely on the device,
   with no API, no key, no cost, and no AI involvement. Neither can hallucinate,
@@ -813,7 +815,7 @@ color: #4f46e5;
             <div class="sector-tag" onclick="toggleSector(this)">Professional Services</div>
             <div class="sector-tag" onclick="toggleSector(this)">Other</div>
           </div>
-          <button type="button" class="small-btn" onclick="window.open('https://www.responsiblemineralsinitiative.org/facilities-lists/public-list/','_blank')" style="width:100%;margin-top:10px;">🔗 Check RMI Public List — smelter/refiner responsible-sourcing status (free, covers cobalt, copper, lithium and other minerals)</button>
+          <button type="button" class="small-btn" onclick="window.open('https://www.responsiblemineralsinitiative.org/facilities-lists/public-list/','_blank','noopener,noreferrer')" style="width:100%;margin-top:10px;">🔗 Check RMI Public List — smelter/refiner responsible-sourcing status (free, covers cobalt, copper, lithium and other minerals)</button>
         </div>
         <div class="form-group full">
           <label>Supporting Documents (optional)</label>
@@ -903,7 +905,13 @@ color: #4f46e5;
 <script>
 // ── State ──────────────────────────────────────────────────────────────
 let currentResult = null;
-let researchHistory = JSON.parse(localStorage.getItem('jdd_history') || '[]');
+let researchHistory = [];
+try { const h = JSON.parse(localStorage.getItem('jdd_history') || '[]'); researchHistory = Array.isArray(h) ? h.filter(function (x) { return x && typeof x === 'object'; }) : []; }
+catch (e) { researchHistory = []; }   // damaged saved history must never stop the page loading
+function persistHistory() {
+  try { persistHistory(); return true; }
+  catch (e) { alert('Could not save to history (the browser storage may be full). Use Clear all history or Delete to make room.'); return false; }
+}
 let WORKER_URL = localStorage.getItem('jdd_worker_url') || '';
 
 // ── One-time Worker URL setup ────────────────────────────────────────────
@@ -920,6 +928,7 @@ function initSetupBanner() {
 function saveWorkerUrl() {
   const val = document.getElementById('workerUrlInput').value.trim().replace(/\/$/, '');
   if (!val) { alert('Please enter a Worker URL.'); return; }
+  if (!/^https:\/\//i.test(val)) { alert('The address must start with https:// so your data travels encrypted.'); return; }
   WORKER_URL = val;
   localStorage.setItem('jdd_worker_url', val);
   document.getElementById('setupBanner').style.display = 'none';
@@ -1036,7 +1045,7 @@ function checkManualRegistryLink() {
       ? 'this tool also checks it automatically when a registration number is found in an attached document'
       : 'no free automated check available, opens official site';
     box.style.display = 'block';
-    box.innerHTML = '<button type="button" class="small-btn" onclick="window.open(\'' + match.url + '\',\'_blank\')" style="width:100%;">🔗 ' +
+    box.innerHTML = '<button type="button" class="small-btn" onclick="window.open(\'' + escapeHtml(match.url) + '\',\'_blank\',\'noopener,noreferrer\')" style="width:100%;">🔗 ' +
       match.label + ' — ' + note + '</button>';
   } else {
     box.style.display = 'none';
@@ -1121,7 +1130,7 @@ function loadScriptOnce(url) {
     s.src = url;
     s.setAttribute('data-jdd-src', url);
     s.onload = function () { s.dataset.jddLoaded = '1'; resolve(); };
-    s.onerror = function () { reject(new Error('Could not load ' + url + ' - check your internet connection.')); };
+    s.onerror = function () { if (s.parentNode) s.parentNode.removeChild(s); reject(new Error('Could not load ' + url + ' - check your internet connection.')); };
     document.head.appendChild(s);
   });
 }
@@ -1400,7 +1409,7 @@ function applyExtraction(doc, res) {
 // accepted. A bare 8-digit string somewhere in a document is not a company
 // number, and looking one up could return a completely different company.
 const ID_CUE_RE = /(registration|registered\s+(?:no|number)|reg\.?\s*(?:no|nr|number)|company\s*(?:no|number)|companies\s*house|ondernemingsnummer|entreprise|enterprise\s*number|kbo|bce|crn|rc\s*no|rccm|incorporat|vat|btw|tva|ust|nif|tax\s*(?:id|number))/i;
-const VAT_CUE_RE = /(vat|btw|tva|ust|t\.v\.a)/i;
+const VAT_CUE_RE = /(\b(?:vat|btw|tva|ust)\b|t\.v\.a)/i;
 // A tax/SARS/TIN reference is NOT a company registration number. Kept separate
 // so it can be shown to the user but never looked up as a company.
 const TAX_CUE_RE = /(tax\s*(?:id|identification|reference|number)|\btin\b|sars|income\s*tax)/i;
@@ -1547,6 +1556,7 @@ function collectDocIdentifiers() {
       // treats any non-VAT identifier as a registration number, so sending one
       // risks a tax number being reported as the company's registration number.
       if (i.type === 'tax_id') return;
+      if (i.validation === 'checksum_failed' || i.validation === 'format_failed') return;   // the screen says these are NOT looked up
       all.push(i);
     });
   });
@@ -1692,12 +1702,21 @@ function bankChecks(doc, companyCountry) {
       // skipped rather than guessed at, so a missed code is possible but a
       // wrong one is not.
       const after = txt.replace(/^[\s\S]*?\b(?:swift|bic)\b\s*(?:code)?\s*:?\s*/i, '');
-      const cand = after.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const firstWord = after.toUpperCase().split(/\s+/)[0].replace(/[^A-Z0-9]/g, '');
+      const cand = /^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(firstWord) ? firstWord : after.toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (/^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(cand)) bics.push({ raw: cand, line: l });
     }
     if (/\biban\b/i.test(txt)) {
       const m = txt.match(/\b([A-Z]{2}[0-9]{2}[A-Z0-9\s]{10,40})\b/);
-      if (m) ibans.push({ raw: m[1], line: l });
+      if (m) {
+        // The pattern can run on into the next word (e.g. "... SWIFT"). Keep the longest leading run
+        // of groups that passes the check digit; if none does, drop trailing all-letter words of 5+ letters.
+        const toks = m[1].trim().split(/\s+/);
+        let raw = null;
+        for (let k = toks.length; k >= 1; k--) { const c = toks.slice(0, k).join(''); if (ibanValid(c)) { raw = toks.slice(0, k).join(' '); break; } }
+        if (!raw) { while (toks.length > 1 && /^[A-Z]{5,}$/.test(toks[toks.length - 1])) toks.pop(); raw = toks.join(' '); }
+        ibans.push({ raw: raw, line: l });
+      }
     }
     const bm = txt.match(/branch\s*(name|code)\s*:?\s*(.+)$/i);
     if (bm) branches.push({ kind: bm[1].toLowerCase(), value: bm[2].trim(), line: l });
@@ -1812,8 +1831,9 @@ async function runDocumentPass(result) {
     return { error: 'The document review could not run (Worker status ' + resp.status + ')' + (t ? ': ' + t.slice(0, 160) : '') + '. The report above is unaffected.' };
   }
 
-  const data = await resp.json();
-  if (data.error) return { error: data.message || data.error };
+  let data;
+  try { data = await resp.json(); } catch (e) { return { error: 'The document review got an unreadable answer. The report above is unaffected.' }; }
+  if (data.error) return { error: data.message || data.detail || data.error };
 
   let text = '';
   if (data.content) { data.content.forEach(function (b) { if (b.type === 'text') text += b.text; }); }
@@ -2137,6 +2157,7 @@ function stopTimer() {
 }
 
 async function runResearch() {
+  if (document.getElementById('runBtn').disabled) return;   // a search is already running
   if (!WORKER_URL) {
     alert('Please enter and save your Worker URL first (see the banner at the top of the page).');
     return;
@@ -2189,7 +2210,7 @@ async function runResearch() {
     try {
       const idx = researchHistory.findIndex(h => h.company === currentResult.company && h.country === currentResult.country && h.date === currentResult.date);
       if (idx === -1) researchHistory.unshift(historySafe(currentResult));
-      localStorage.setItem('jdd_history', JSON.stringify(researchHistory.slice(0, 100)));
+      persistHistory();
     } catch (histErr) { console.error('Auto-save to history failed:', histErr); }
   }
 
@@ -2210,8 +2231,8 @@ async function runResearch() {
   } catch (renderErr) {
     document.getElementById('tab-summary').innerHTML =
       '<div class="prose">Something broke while displaying this report (' +
-      (renderErr && renderErr.message ? renderErr.message : 'unknown error') +
-      '). The data was still received from the Worker - try Export PDF, or Save to History and check the Raw tab.</div>';
+      escapeHtml(renderErr && renderErr.message ? renderErr.message : 'unknown error') +
+      '). The data was still received - try Export PDF, or Save to History and check the Research Records tab.</div>';
   } finally {
     document.getElementById('progressPanel').classList.remove('active');
     document.getElementById('resultsPanel').classList.add('active');
@@ -2320,7 +2341,7 @@ Respond ONLY with a valid JSON object (no markdown, no backticks, no preamble) w
     "litigation": "<any lawsuits, disputes, legal issues, noting source>",
     "sanctionsStatus": "<not_checked - see reference links, unless a real match was found in actual search/article evidence>",
     "sanctionsSource": "<if not_checked: 'No automated match - manual check required via provided OFAC/EU/UK/UN links'. If a real match was found in evidence: cite the actual article/source.>",
-    "blacklistStatus": "<clear/flagged/not found>",
+    "blacklistStatus": "<clear/flagged/not found/not_checked>",
     "tradeHistory": "<any export/import records found, noting source>",
     "yearsInOperation": "<calculated from verified registration date, or 'unknown — registration date not independently confirmed'>",
     "additionalFindings": "<any other relevant company-level findings, each noting confidence level and source>"
@@ -2332,11 +2353,11 @@ Respond ONLY with a valid JSON object (no markdown, no backticks, no preamble) w
       "source": "website|registry|both|other",
       "confidence": "verified|probable|unverified|not_found|not_checked|check_failed",
       "sanctionsCheck": "not_checked|flagged_in_evidence",
-      "pepCheck": "clear|flagged|not found",
-      "courtRecords": "clear|flagged|not found",
-      "bankruptcyCheck": "clear|flagged|not found",
-      "fraudRegistry": "clear|flagged|not found",
-      "adverseMedia": "clear|flagged|not found",
+      "pepCheck": "clear|flagged|not found|not_checked",
+      "courtRecords": "clear|flagged|not found|not_checked",
+      "bankruptcyCheck": "clear|flagged|not found|not_checked",
+      "fraudRegistry": "clear|flagged|not found|not_checked",
+      "adverseMedia": "clear|flagged|not found|not_checked",
       "notes": "<any specific findings about this person, noting source>"
     }
   ],
@@ -2367,7 +2388,8 @@ async function callWorker(prompt, companyName, companyCountry, keyPerson, compan
     throw new Error('Worker returned status ' + response.status + (errText ? ': ' + errText.slice(0, 200) : ''));
   }
 
-  const data = await response.json();
+  let data;
+  try { data = await response.json(); } catch (e) { throw new Error('The service sent back something that is not a report (it may be down or misconfigured).'); }
 
   if (data.error === 'truncated') {
     return { error: true, rawText: data.message || 'The AI response was cut off before finishing.' };
@@ -2542,11 +2564,14 @@ function formatFindingsRaw(val) {
 // A value wrapped as {__html: ...} was already made safe by linkifyEvidence and passes through.
 function formatFindings(val) {
   if (val && typeof val === 'object' && typeof val.__html === 'string') return val.__html;
-  return escapeHtml(formatFindingsRaw(val)).replace(/\n/g, '<br>');
+  return escapeHtml(stripInternalMarkers(formatFindingsRaw(val))).replace(/\n/g, '<br>');
 }
 // Fewer than this many cited sources = not enough to call a company low or moderate risk.
 const MIN_SOURCES_FOR_RISK = 3;
 function riskBand(score, r) {
+  if (r && (r.score === null || r.score === undefined || r.score === '' || !isFinite(Number(r.score)))) {
+    return { cls: 'gray', label: 'NO SCORE — RISK NOT DETERMINED', sources: 0, insufficient: false, noScore: true };
+  }
   const sources = (r && r.evidenceIndex && typeof r.evidenceIndex === 'object') ? Object.keys(r.evidenceIndex).length : 0;
   if (score >= 60 && sources < MIN_SOURCES_FOR_RISK) {
     return { cls: 'gray', label: 'INSUFFICIENT EVIDENCE — RISK NOT DETERMINED', sources: sources, insufficient: true };
@@ -2664,7 +2689,7 @@ function renderResults(result) {
   const r = result.raw;
   __evidenceIndex = (r && r.evidenceIndex) ? r.evidenceIndex : null;
   if (!r || r.error) {
-    document.getElementById('tab-summary').innerHTML = `<div class="prose">Research completed, but the response could not be read as a structured report.<br><br><strong>Details:</strong><br>${escapeHtml(r?.rawText || 'No data')}</div>`;
+    document.getElementById('tab-summary').innerHTML = `<div class="prose">${/^Request failed/.test(String(r?.rawText || '')) ? 'The research did not finish.' : 'Research finished, but the answer could not be read as a structured report.'}<br><br><strong>Details:</strong><br>${escapeHtml(r?.rawText || 'No data')}</div>`;
     ['redflags','company','people','business','documents','raw'].forEach(t => document.getElementById('tab-' + t).innerHTML = '');
     document.getElementById('scoreBanner').innerHTML = '';
     return;
@@ -2682,7 +2707,7 @@ function renderResults(result) {
         <div class="score-meta">${escapeHtml(result.country)} · ${escapeHtml((Array.isArray(result.sectors) ? result.sectors.join(', ') : '') || 'General')} · ${formatDate(result.date)}</div>
       </div>
       <div class="score-right">
-        <div class="score-number">${score}</div>
+        <div class="score-number">${band.noScore ? '—' : score}</div>
         <div class="score-label">${colorLabel}</div>
         ${band.insufficient ? `<div style="font-size:11px;margin-top:6px;max-width:260px;color:#64748b;">Only ${band.sources} source(s) found. The number above is the AI's guess and should not be relied on.</div>` : ''}
       </div>
@@ -2833,8 +2858,9 @@ function infoCard(label, value, colorClass, confidence, source) {
 
 function badge(label, status) {
   const s = (typeof status === 'string') ? status.toLowerCase() : '';
-  const cls = s === 'clear' ? 'clear' : s === 'flagged' ? 'flagged' : 'unknown';
-  const icon = s === 'clear' ? '✓' : s === 'flagged' ? '✕' : '?';
+  const isFlag = s.indexOf('flagged') === 0;
+  const cls = s === 'clear' ? 'clear' : isFlag ? 'flagged' : 'unknown';
+  const icon = s === 'clear' ? '✓' : isFlag ? '✕' : '?';
   const note = s.indexOf('check_failed') === 0 ? ' — check failed' : s.indexOf('not_checked') === 0 ? ' — not checked' : s.indexOf('not_found') === 0 ? ' — not found' : '';
   return `<div class="check-badge ${cls}">${icon} ${label}${note}</div>`;
 }
@@ -2842,8 +2868,8 @@ function badge(label, status) {
 function statusColor(s) {
   if (!s) return '';
   const l = String(s).toLowerCase();
+  if (l.includes('inactive') || l.includes('not found') || l.includes('dissolved') || l.includes('struck')) return 'bad';
   if (l.includes('active')) return 'ok';
-  if (l.includes('inactive') || l.includes('not found')) return 'bad';
   return 'warn';
 }
 
@@ -2892,7 +2918,7 @@ function saveToHistory() {
   if (!currentResult) return;
   const idx = researchHistory.findIndex(h => h.company === currentResult.company && h.country === currentResult.country && h.date === currentResult.date);
   if (idx === -1) researchHistory.unshift(historySafe(currentResult));
-  localStorage.setItem('jdd_history', JSON.stringify(researchHistory.slice(0, 100)));
+  persistHistory();
   alert('Saved to history.');
 }
 
@@ -2948,7 +2974,7 @@ function deleteFromHistory(i) {
   if (!item) return;
   if (!confirm('Delete "' + item.company + '" from history? This cannot be undone.')) return;
   researchHistory.splice(i, 1);
-  localStorage.setItem('jdd_history', JSON.stringify(researchHistory));
+  persistHistory();
   renderHistory();
 }
 
@@ -2984,7 +3010,7 @@ async function rerunFromHistory(i) {
   for (let k = researchHistory.length - 1; k >= 0; k--) {
     if (researchHistory[k] !== h && researchHistory[k].date === runDate) researchHistory.splice(k, 1);
   }
-  localStorage.setItem('jdd_history', JSON.stringify(researchHistory));
+  persistHistory();
 }
 
 function showDocs(i) {
@@ -3000,7 +3026,7 @@ function triggerUpload(i) {
     files.forEach(f => {
       researchHistory[i].docs.push({ name: f.name, date: formatDate(new Date().toISOString()) });
     });
-    localStorage.setItem('jdd_history', JSON.stringify(researchHistory));
+    persistHistory();
     renderHistory();
   };
   fi.click();
@@ -3027,7 +3053,7 @@ function docReviewForPDF() {
       return;
     }
     const rows = [];
-    (rd.crossChecks || []).forEach(function (c) {
+    (Array.isArray(rd.crossChecks) ? rd.crossChecks : []).forEach(function (c) {
       const v = validateDocFinding(c, docsById);
       const probs = docFindingFlags(c, allowed);
       rows.push('<tr><td>' + escapeHtml(c.field || '') + '</td><td>' + escapeHtml(String(c.verdict || '').toUpperCase()) +
@@ -3039,7 +3065,7 @@ function docReviewForPDF() {
       out += '<table><tr><th>Field</th><th>Verdict</th><th>Document says</th><th>Report says</th><th>Citation check</th></tr>' +
         rows.join('') + '</table>';
     }
-    const irr = (rd.irregularities || []).map(function (f) {
+    const irr = (Array.isArray(rd.irregularities) ? rd.irregularities : []).map(function (f) {
       const v = validateDocFinding(f, docsById);
       const probs = docFindingFlags(f, allowed);
       return '<li><strong>' + escapeHtml(f.pattern || '') + '</strong> - ' + escapeHtml(f.explanation || '') +
@@ -3053,7 +3079,7 @@ function docReviewForPDF() {
 }
 
 function exportPDF() {
-  if (!currentResult || !currentResult.raw) { alert('No results to export.'); return; }
+  if (!currentResult || !currentResult.raw || currentResult.raw.error) { alert('There is no finished report to export. Run a search first.'); return; }
   const r = currentResult.raw;
   const score = clampScore(r.score);
   const band = riskBand(score, r);
@@ -3097,7 +3123,7 @@ function exportPDF() {
   <div class="meta">${E(currentResult.country)} · ${E((Array.isArray(currentResult.sectors) ? currentResult.sectors.join(', ') : '') || 'General')} · Report Date: ${formatDate(currentResult.date)}</div>
   <div class="meta" style="margin-top:4px;">Prepared by: Jericho Due Diligence Engine</div>
   <div class="score-box ${band.cls}" style="margin-top:16px;">
-    <div class="score-num">${score}/100</div>
+    <div class="score-num">${band.noScore ? '—' : score + '/100'}</div>
     <div style="font-size:11px;letter-spacing:2px;font-family:monospace;">${colorLabel}</div>
   </div>
 </div>
