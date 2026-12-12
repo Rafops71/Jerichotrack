@@ -1,0 +1,24 @@
+/*
+ * CHECKLIST - DILIGENCE ENGINE (Diligence.html)
+ *
+ * Same idea as the other two checklists: what the tool is supposed to do, in
+ * plain words, one line each, every line backed by a browser test.
+ *
+ * Drafted 12/12/2026 from the council review of the tool. Rafael has not yet
+ * corrected the wording.
+ *
+ * Everything here runs WITHOUT the research Worker. Where a test needs a report
+ * on screen it feeds the page a made-up one, which proves how the screen shows
+ * things, not whether the Worker's research is right. Nothing on this list can
+ * prove the research itself is correct.
+ */
+module.exports = [
+  { n: 1, group: 'Starting up', text: 'The page opens without a blank screen or an error' },
+  { n: 2, group: 'Safety',      text: 'Strange code typed or returned in a company name or a finding shows as plain text, on screen and in the PDF, and never runs' },
+  { n: 3, group: 'Safety',      text: 'Strange code in an attached document\'s name or text shows as plain text and never runs' },
+  { n: 4, group: 'Bank checks', text: 'A bank (BIC) code with the wrong shape, or from the wrong country, is flagged' },
+  { n: 5, group: 'Bank checks', text: 'An IBAN with one digit changed is reported as failing, and a correct one as valid, even with a SWIFT code on the same line' },
+  { n: 6, group: 'History',     text: '"Clear all history" asks first, then empties the saved list' },
+  { n: 7, group: 'Export',      text: 'If the browser blocks the PDF window, a clear message appears' },
+  { n: 8, group: 'History',     text: 'A history entry saved by an older version still opens' }
+];

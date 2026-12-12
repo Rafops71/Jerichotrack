@@ -71,8 +71,14 @@ module.exports = defineConfig({
   projects: [
     {
       name: 'companion',
-      testIgnore: /desktop-.*\.spec\.js/,
+      testIgnore: /(desktop|diligence)-.*\.spec\.js/,
       use: { ...devices['iPhone 13'], browserName: 'chromium', defaultBrowserType: 'chromium' }
+    },
+    {
+      // Diligence.html: a stand-alone page with no sign-in and no database.
+      name: 'diligence',
+      testMatch: /diligence-.*\.spec\.js/,
+      use: { viewport: { width: 1200, height: 900 }, browserName: 'chromium', defaultBrowserType: 'chromium' }
     },
     {
       name: 'desktop',

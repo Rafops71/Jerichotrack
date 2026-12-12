@@ -2721,8 +2721,10 @@ function renderResults(result) {
     <div class="prose">${escapeHtml(stripInternalMarkers(r.scoreRationale || ''))}</div>
   `;
 
-  const flags = r.redFlags || [];
-  const conflicts = r.conflicts || [];
+  // Saved reports from older versions can hold empty entries; skip them rather than crash.
+  const onlyObjects = a => (Array.isArray(a) ? a : []).filter(x => x && typeof x === 'object');
+  const flags = onlyObjects(r.redFlags);
+  const conflicts = onlyObjects(r.conflicts);
   let rfHTML = '';
 
   if (flags.length > 0) {
@@ -2782,7 +2784,7 @@ function renderResults(result) {
     ${co.additionalFindings ? `<div class="section-header">Additional Findings</div><div class="prose">${linkifyEvidence(formatFindingsRaw(co.additionalFindings), r.evidenceIndex)}</div>` : ''}
   `;
 
-  const people = r.people || [];
+  const people = onlyObjects(r.people);
   let peopleHTML = '';
   if (people.length === 0) {
     peopleHTML = '<div class="prose">No individuals identified.</div>';

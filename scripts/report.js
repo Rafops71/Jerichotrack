@@ -17,13 +17,14 @@ const path = require('path');
 
 const APPS = [
   { key: 'companion', title: 'JERICHO COMPANION (phone)', prefix: 'Item',     checklist: require('../tests/checklist') },
-  { key: 'desktop',   title: 'JERICHOTRACK (desktop)',    prefix: 'DeskItem', checklist: require('../tests/desktop-checklist') }
+  { key: 'desktop',   title: 'JERICHOTRACK (desktop)',    prefix: 'DeskItem', checklist: require('../tests/desktop-checklist') },
+  { key: 'diligence', title: 'DILIGENCE ENGINE',          prefix: 'DilItem',  checklist: require('../tests/diligence-checklist') }
 ];
 
 const only = (process.argv[2] || '').toLowerCase();
 const apps = only ? APPS.filter(a => a.key === only) : APPS;
 if (!apps.length) {
-  console.error('Unknown app "' + only + '". Use companion, desktop, or nothing for both.');
+  console.error('Unknown app "' + only + '". Use companion, desktop, diligence, or nothing for all.');
   process.exit(1);
 }
 
