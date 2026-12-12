@@ -2793,7 +2793,7 @@ function renderResults(result) {
     <div class="section-header">Data Sources & Registries</div>
     <div class="info-grid">
       ${infoCard('Trade Data Sources', bo.tradeDataSources)}
-      ${infoCard('Registries Searched', formatFindings(bo.governmentRegistriesChecked) || 'See Research Records tab for details.')}
+      ${infoCard('Registries Searched', bo.governmentRegistriesChecked || 'See Research Records tab for details.')}
     </div>
     ${bo.additionalFindings ? `<div class="section-header">Additional Findings</div><div class="prose">${linkifyEvidence(formatFindingsRaw(bo.additionalFindings), r.evidenceIndex)}</div>` : ''}
   `;
@@ -2913,7 +2913,7 @@ function renderHistory() {
           <div class="history-meta">${escapeHtml(h.country)} · ${escapeHtml(h.sectors?.join(', ') || 'General')} · Last run: ${formatDate(h.date)} · ${runs} run${runs > 1 ? 's' : ''}</div>
         </div>
         <div class="history-right">
-          <div class="score-pill ${colorClass}">${score}</div>
+          <div class="score-pill ${colorClass}">${escapeHtml(score)}</div>
           <div class="history-btns">
             <button class="small-btn" onclick="loadFromHistory(${i})">View</button>
             <button class="small-btn" onclick="rerunFromHistory(${i})">Re-run</button>
