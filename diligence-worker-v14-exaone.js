@@ -995,15 +995,53 @@ async function callCloudflareAI(env, prompt, maxTokens, temperature) {
   }
 }
 
+// EXAONE can think for over 100 s on a full report; one long silent request is cut off
+// (HTTP 524). Streaming keeps the connection alive, so we read the stream and rebuild a normal answer.
+async function collectStream(resp) {
+  if (!resp.ok || !resp.body) return resp;
+  try {
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", text = "", finish = "stop", sawAny = false;
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buf += dec.decode(chunk.value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (line.indexOf("data:") !== 0) continue;
+        const data = line.slice(5).trim();
+        if (!data || data === "[DONE]") continue;
+        try {
+          const d = JSON.parse(data);
+          const c = d.choices && d.choices[0];
+          if (c) {
+            sawAny = true;
+            if (c.delta && typeof c.delta.content === "string") text += c.delta.content;
+            if (c.finish_reason) finish = c.finish_reason;
+          }
+        } catch (e) {}
+      }
+    }
+    if (!sawAny) return plainResponse(502, { error: "exaone_empty_stream" });
+    return plainResponse(200, { choices: [{ message: { content: text }, finish_reason: finish }] });
+  } catch (e) {
+    return plainResponse(502, { error: "exaone_stream_failed", message: (e && e.message) || "stream failed" });
+  }
+}
+
 async function callMistral(env, prompt, maxTokens, temperature) {
   const attempts = [];
   async function note(name, resp) {
     let body = "";
     try { body = (await resp.clone().text()).slice(0, 300); } catch (e) {}
-    attempts.push(name + " -> " + resp.status + " " + body);
+    attempts.push(name + " -> " + resp.status + " " + body + " [prompt chars " + prompt.length + "]");
   }
   if (env.EXAONE_API_KEY) {
-    const r = await callOpenAICompatible(EXAONE_URL, env.EXAONE_API_KEY, EXAONE_MODEL, prompt, maxTokens, temperature, { reasoning_effort: "low" });
+    const r0 = await callOpenAICompatible(EXAONE_URL, env.EXAONE_API_KEY, EXAONE_MODEL, prompt, maxTokens, temperature, { reasoning_effort: "low", stream: true });
+    const r = await collectStream(r0);
     if (r.ok) return r;
     await note("EXAONE", r);
   } else {
