@@ -953,17 +953,17 @@ function plainResponse(status, obj) {
   return new Response(JSON.stringify(obj), { status: status, headers: { "Content-Type": "application/json" } });
 }
 
-async function callOpenAICompatible(url, key, model, prompt, maxTokens, temperature) {
+async function callOpenAICompatible(url, key, model, prompt, maxTokens, temperature, extra) {
   try {
     return await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
-      body: JSON.stringify({
+      body: JSON.stringify(Object.assign({
         model: model,
         messages: [{ role: "user", content: prompt }],
         max_tokens: maxTokens,
         temperature: temperature
-      })
+      }, extra || {}))
     });
   } catch (e) {
     return plainResponse(502, { error: "network", message: (e && e.message) || "network error" });
@@ -998,7 +998,7 @@ async function callCloudflareAI(env, prompt, maxTokens, temperature) {
 async function callMistral(env, prompt, maxTokens, temperature) {
   let last = null;
   if (env.EXAONE_API_KEY) {
-    last = await callOpenAICompatible(EXAONE_URL, env.EXAONE_API_KEY, EXAONE_MODEL, prompt, maxTokens, temperature);
+    last = await callOpenAICompatible(EXAONE_URL, env.EXAONE_API_KEY, EXAONE_MODEL, prompt, maxTokens, temperature, { reasoning_effort: "low" });
     if (last.ok) return last;
   }
   if (env.AI) {
