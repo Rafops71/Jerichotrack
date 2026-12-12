@@ -996,20 +996,30 @@ async function callCloudflareAI(env, prompt, maxTokens, temperature) {
 }
 
 async function callMistral(env, prompt, maxTokens, temperature) {
-  let last = null;
+  const attempts = [];
+  async function note(name, resp) {
+    let body = "";
+    try { body = (await resp.clone().text()).slice(0, 300); } catch (e) {}
+    attempts.push(name + " -> " + resp.status + " " + body);
+  }
   if (env.EXAONE_API_KEY) {
-    last = await callOpenAICompatible(EXAONE_URL, env.EXAONE_API_KEY, EXAONE_MODEL, prompt, maxTokens, temperature, { reasoning_effort: "low" });
-    if (last.ok) return last;
+    const r = await callOpenAICompatible(EXAONE_URL, env.EXAONE_API_KEY, EXAONE_MODEL, prompt, maxTokens, temperature, { reasoning_effort: "low" });
+    if (r.ok) return r;
+    await note("EXAONE", r);
+  } else {
+    attempts.push("EXAONE -> skipped (secret EXAONE_API_KEY not visible to the Worker)");
   }
   if (env.AI) {
-    last = await callCloudflareAI(env, prompt, maxTokens, temperature);
-    if (last.ok) return last;
+    const r = await callCloudflareAI(env, prompt, maxTokens, temperature);
+    if (r.ok) return r;
+    await note("CloudflareAI", r);
   }
   if (env.MISTRAL_API_KEY) {
-    last = await callOpenAICompatible("https://api.mistral.ai/v1/chat/completions", env.MISTRAL_API_KEY, "mistral-large-latest", prompt, maxTokens, temperature);
-    if (last.ok) return last;
+    const r = await callOpenAICompatible("https://api.mistral.ai/v1/chat/completions", env.MISTRAL_API_KEY, "mistral-large-latest", prompt, maxTokens, temperature);
+    if (r.ok) return r;
+    await note("Mistral", r);
   }
-  return last || plainResponse(500, { error: "no_ai_configured" });
+  return plainResponse(502, { error: "all_ai_services_failed", attempts: attempts });
 }
 
 const SANCTIONS_LINKS_NOTE =
@@ -1247,7 +1257,7 @@ export default {
       }
       if (!resp.ok) {
         const errText = await resp.text().catch(function () { return ""; });
-        return json({ error: "document_pass_failed", message: "AI service error " + resp.status + ": " + errText.slice(0, 200) }, 200);
+        return json({ error: "document_pass_failed", message: "AI service error " + resp.status + ": " + errText.slice(0, 900) }, 200);
       }
 
       let data;
@@ -1620,7 +1630,7 @@ export default {
 
       if (!response.ok) {
         const errText = await response.text().catch(function () { return ""; });
-        return json({ error: "AI service error", status: response.status, detail: errText.slice(0, 300) }, response.status);
+        return json({ error: "AI service error", status: response.status, detail: errText.slice(0, 900) }, response.status);
       }
 
       const data = await response.json();
