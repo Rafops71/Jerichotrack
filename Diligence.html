@@ -2487,7 +2487,7 @@ function normalizeReport(obj) {
 }
 
 // ── Render Results ──────────────────────────────────────────────────────
-function formatFindings(val) {
+function formatFindingsRaw(val) {
   if (val === null || val === undefined || val === '') return '';
   if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') return String(val);
   if (Array.isArray(val)) {
@@ -2508,7 +2508,7 @@ function formatFindings(val) {
         return Object.keys(item).map(function (k) { return item[k]; }).filter(Boolean).join(', ');
       }
       return String(item);
-    }).join('<br>');
+    }).join('\n');
   }
   if (typeof val === 'object') {
     if (val.finding) return val.finding + (val.confidence ? ' (' + val.confidence + ')' : '');
@@ -2516,6 +2516,20 @@ function formatFindings(val) {
     return Object.keys(val).map(function (k) { return val[k]; }).filter(Boolean).join(', ');
   }
   return String(val);
+}
+// Safe-to-insert HTML. Everything from the AI is escaped here; line breaks become <br>.
+// A value wrapped as {__html: ...} was already made safe by linkifyEvidence and passes through.
+function formatFindings(val) {
+  if (val && typeof val === 'object' && typeof val.__html === 'string') return val.__html;
+  return escapeHtml(formatFindingsRaw(val)).replace(/\n/g, '<br>');
+}
+function clampScore(v) {
+  const x = Math.round(Number(v));
+  return isFinite(x) ? Math.max(0, Math.min(100, x)) : 0;
+}
+function safeSeverity(v) {
+  const x = String(v || '').toLowerCase();
+  return (x === 'high' || x === 'medium' || x === 'low') ? x : 'low';
 }
 
 // Belt and braces for the rule above: if the model echoes an internal marker
@@ -2532,13 +2546,15 @@ function stripInternalMarkers(text) {
 }
 
 function linkifyEvidence(text, evidenceIndex) {
-  text = stripInternalMarkers(text);
-  if (!text || typeof text !== 'string' || !evidenceIndex) return text;
+  // Input is plain text from the AI. It is escaped first, then trusted links are added.
+  text = escapeHtml(stripInternalMarkers(text)).replace(/\n/g, '<br>');
+  if (!text || !evidenceIndex) return text;
   return text.replace(/\[E(\d+)\]/g, function (match, num) {
     const item = evidenceIndex['E' + num];
     if (!item || !item.url) return match;
-    const safeTitle = (item.title || item.url).replace(/"/g, '&quot;');
-    return `<a href="${item.url}" target="_blank" rel="noopener" class="evidence-tag" title="${safeTitle}">[${num}]</a>`;
+    const url = String(item.url).trim();
+    if (!/^https?:\/\//i.test(url)) return match;   // only web links, never javascript: etc.
+    return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="evidence-tag" title="${escapeHtml(item.title || url)}">[${num}]</a>`;
   });
 }
 
@@ -2547,7 +2563,7 @@ function renderSelfCheck(r) {
   if (!sc) return '';
   if (!sc.performed) {
     return `<div class="section-header" style="margin-top:28px;">Automated Verification Pass</div>
-      <div class="prose" style="color:var(--gray);">${sc.note || 'The automated verification pass did not complete for this run.'}</div>`;
+      <div class="prose" style="color:var(--gray);">${escapeHtml(sc.note || 'The automated verification pass did not complete for this run.')}</div>`;
   }
   const claims = Array.isArray(sc.unsupportedClaims) ? sc.unsupportedClaims : [];
   let html = '<div class="section-header" style="margin-top:28px;">Automated Verification Pass</div>';
@@ -2558,9 +2574,9 @@ function renderSelfCheck(r) {
     html += `<div class="red-flags-box" style="border-left-color:var(--amber);background:rgba(129,140,248,0.08);border-color:rgba(129,140,248,0.35);">`;
     html += `<div class="red-flags-title" style="color:var(--amber);">⚑ &nbsp;POSSIBLY UNSUPPORTED CLAIMS (${claims.length})</div>`;
     claims.forEach(function (c) {
-      const loc = (c && c.location) || '';
-      const claim = (c && c.claim) || '';
-      const issue = (c && c.issue) || '';
+      const loc = escapeHtml((c && c.location) || '');
+      const claim = escapeHtml((c && c.claim) || '');
+      const issue = escapeHtml((c && c.issue) || '');
       html += `<div class="flag-item"><div class="flag-icon" style="color:var(--amber);">▲</div><div>${loc ? `<strong style="color:var(--amber);">[${loc}]</strong> ` : ''}${claim}${issue ? ' — ' + issue : ''}</div></div>`;
     });
     html += '</div>';
@@ -2579,7 +2595,7 @@ function guardConfidence(conf, text) {
   if (!ids.length) {
     return { conf: 'unverified', warn: ' <span class="cite-bad">confidence downgraded — no source cited</span>' };
   }
-  if (!__evidenceIndex) return { conf: conf, warn: '' };
+  if (!__evidenceIndex) return { conf: 'unverified', warn: ' <span class="cite-bad">confidence downgraded — source list unavailable</span>' };
   const strong = ids.some(function (tag) {
     const num = tag.replace(/[^0-9]/g, '');
     const item = __evidenceIndex['E' + num];
@@ -2602,7 +2618,7 @@ function confBadge(conf) {
     not_found: ['notfound', 'Not Found'],
     not_checked: ['notchecked', 'Not Checked']
   };
-  const [cls, label] = map[key] || ['unverified', conf];
+  const [cls, label] = map[key] || ['unverified', escapeHtml(conf)];
   return `<span class="confidence-badge ${cls}">${label}</span>`;
 }
 
@@ -2610,21 +2626,21 @@ function renderResults(result) {
   const r = result.raw;
   __evidenceIndex = (r && r.evidenceIndex) ? r.evidenceIndex : null;
   if (!r || r.error) {
-    document.getElementById('tab-summary').innerHTML = `<div class="prose">Research completed, but the response could not be read as a structured report.<br><br><strong>Details:</strong><br>${r?.rawText || 'No data'}</div>`;
+    document.getElementById('tab-summary').innerHTML = `<div class="prose">Research completed, but the response could not be read as a structured report.<br><br><strong>Details:</strong><br>${escapeHtml(r?.rawText || 'No data')}</div>`;
     ['redflags','company','people','business','documents','raw'].forEach(t => document.getElementById('tab-' + t).innerHTML = '');
     document.getElementById('scoreBanner').innerHTML = '';
     return;
   }
 
-  const score = r.score || 0;
+  const score = clampScore(r.score);
   const colorClass = score >= 76 ? 'green' : score >= 60 ? 'amber' : 'red';
   const colorLabel = score >= 76 ? 'LOW RISK' : score >= 60 ? 'MODERATE RISK' : 'HIGH RISK';
 
   document.getElementById('scoreBanner').innerHTML = `
     <div class="score-banner ${colorClass}">
       <div class="score-left">
-        <div class="score-company">${result.company}</div>
-        <div class="score-meta">${result.country} · ${result.sectors?.join(', ') || 'General'} · ${formatDate(result.date)}</div>
+        <div class="score-company">${escapeHtml(result.company)}</div>
+        <div class="score-meta">${escapeHtml(result.country)} · ${escapeHtml(result.sectors?.join(', ') || 'General')} · ${formatDate(result.date)}</div>
       </div>
       <div class="score-right">
         <div class="score-number">${score}</div>
@@ -2635,9 +2651,9 @@ function renderResults(result) {
 
   document.getElementById('tab-summary').innerHTML = `
     <div class="section-header">Executive Summary</div>
-    <div class="prose">${linkifyEvidence((r.executiveSummary || 'No summary available.').replace(/\n/g, '<br>'), r.evidenceIndex)}</div>
+    <div class="prose">${linkifyEvidence(r.executiveSummary || 'No summary available.', r.evidenceIndex)}</div>
     <div class="section-header">Score Rationale</div>
-    <div class="prose">${stripInternalMarkers(r.scoreRationale || '')}</div>
+    <div class="prose">${escapeHtml(stripInternalMarkers(r.scoreRationale || ''))}</div>
   `;
 
   const flags = r.redFlags || [];
@@ -2645,9 +2661,9 @@ function renderResults(result) {
   let rfHTML = '';
 
   if (flags.length > 0) {
-    const high = flags.filter(f => f.severity === 'high');
-    const med = flags.filter(f => f.severity === 'medium');
-    const low = flags.filter(f => f.severity === 'low');
+    const high = flags.filter(f => safeSeverity(f.severity) === 'high');
+    const med = flags.filter(f => safeSeverity(f.severity) === 'medium');
+    const low = flags.filter(f => safeSeverity(f.severity) === 'low');
 
     if (high.length) rfHTML += renderFlagBox(high, 'HIGH SEVERITY FLAGS', 'var(--red-soft)', r.evidenceIndex);
     if (med.length) rfHTML += renderFlagBox(med, 'MEDIUM SEVERITY FLAGS', 'var(--amber)', r.evidenceIndex);
@@ -2661,9 +2677,9 @@ function renderResults(result) {
     conflicts.forEach(c => {
       rfHTML += `
         <div class="conflict-box">
-          <div class="conflict-label">⚠ ${c.field}</div>
+          <div class="conflict-label">⚠ ${escapeHtml(c.field)}</div>
           <div class="conflict-row">
-            <div class="conflict-claim">Claimed: <span>${c.claimed}</span></div>
+            <div class="conflict-claim">Claimed: <span>${escapeHtml(c.claimed)}</span></div>
             <div style="color:var(--gray)">→</div>
             <div class="conflict-found">Found: ${linkifyEvidence(c.found, r.evidenceIndex)}</div>
           </div>
@@ -2698,7 +2714,7 @@ function renderResults(result) {
       ${infoCard('Financial Status', co.financialStatus)}
       ${infoCard('Trade History', co.tradeHistory)}
     </div>
-    ${co.additionalFindings ? `<div class="section-header">Additional Findings</div><div class="prose">${linkifyEvidence(formatFindings(co.additionalFindings), r.evidenceIndex)}</div>` : ''}
+    ${co.additionalFindings ? `<div class="section-header">Additional Findings</div><div class="prose">${linkifyEvidence(formatFindingsRaw(co.additionalFindings), r.evidenceIndex)}</div>` : ''}
   `;
 
   const people = r.people || [];
@@ -2709,8 +2725,8 @@ function renderResults(result) {
     people.forEach(p => {
       peopleHTML += `
         <div class="person-card">
-          <div class="person-name">${p.name} ${confBadge(p.confidence)}</div>
-          <div class="person-role">${p.role} · Source: ${p.source}</div>
+          <div class="person-name">${escapeHtml(p.name)} ${confBadge(p.confidence)}</div>
+          <div class="person-role">${escapeHtml(p.role)} · Source: ${escapeHtml(p.source)}</div>
           <div class="person-checks">
             ${badge('Sanctions', p.sanctionsCheck)}
             ${badge('PEP', p.pepCheck)}
@@ -2733,21 +2749,21 @@ function renderResults(result) {
       ${infoCard('Claimed Activities', bo.claimedActivities)}
       ${infoCard('Verified Activities', bo.verifiedActivities, bo.activitiesMatch === false ? 'bad' : bo.activitiesMatch === true ? 'ok' : '')}
       ${infoCard('Licences & Permits', bo.licencesAndPermits)}
-      ${infoCard('Trade & Supply Chain', linkifyEvidence(formatFindings(bo.tradeAndSupplyChain), r.evidenceIndex))}
+      ${infoCard('Trade & Supply Chain', { __html: linkifyEvidence(formatFindingsRaw(bo.tradeAndSupplyChain), r.evidenceIndex) })}
     </div>
     <div class="section-header">Data Sources & Registries</div>
     <div class="info-grid">
       ${infoCard('Trade Data Sources', bo.tradeDataSources)}
       ${infoCard('Registries Searched', formatFindings(bo.governmentRegistriesChecked) || 'See raw dump for details.')}
     </div>
-    ${bo.additionalFindings ? `<div class="section-header">Additional Findings</div><div class="prose">${linkifyEvidence(formatFindings(bo.additionalFindings), r.evidenceIndex)}</div>` : ''}
+    ${bo.additionalFindings ? `<div class="section-header">Additional Findings</div><div class="prose">${linkifyEvidence(formatFindingsRaw(bo.additionalFindings), r.evidenceIndex)}</div>` : ''}
   `;
 
   renderDocumentsTab(result);
 
   document.getElementById('tab-raw').innerHTML = `
     <div class="section-header">Complete Raw Research Dump</div>
-    <div class="raw-dump">${r.rawDump || JSON.stringify(r, null, 2)}</div>
+    <div class="raw-dump">${escapeHtml(r.rawDump || JSON.stringify(r, null, 2))}</div>
   `;
 }
 
@@ -2758,7 +2774,7 @@ function renderFlagBox(flags, title, color, evidenceIndex) {
       ${flags.map(f => `
         <div class="flag-item">
           <div class="flag-icon" style="color:${color};">▲</div>
-          <div><strong style="color:${color};">[${f.category}]</strong> ${linkifyEvidence(f.description, evidenceIndex)} ${(function(){ const g = guardConfidence(f.confidence, f.description); return confBadge(g.conf) + g.warn; })()}</div>
+          <div><strong style="color:${color};">[${escapeHtml(f.category)}]</strong> ${linkifyEvidence(f.description, evidenceIndex)} ${(function(){ const g = guardConfidence(f.confidence, f.description); return confBadge(g.conf) + g.warn; })()}</div>
         </div>
       `).join('')}
     </div>
@@ -2770,7 +2786,7 @@ function infoCard(label, value, colorClass, confidence, source) {
     <div class="info-card">
       <div class="info-card-label">${label}</div>
       <div class="info-card-value ${colorClass || ''}">${formatFindings(value) || 'Not found'} ${confBadge(confidence)}</div>
-      ${source ? `<div class="evidence-trail"><span class="ev-source">Source:</span> ${source}</div>` : ''}
+      ${source ? `<div class="evidence-trail"><span class="ev-source">Source:</span> ${escapeHtml(source)}</div>` : ''}
     </div>
   `;
 }
@@ -2981,15 +2997,17 @@ function docReviewForPDF() {
 function exportPDF() {
   if (!currentResult || !currentResult.raw) { alert('No results to export.'); return; }
   const r = currentResult.raw;
-  const score = r.score || 0;
+  const score = clampScore(r.score);
   const colorLabel = score >= 76 ? 'LOW RISK' : score >= 60 ? 'MODERATE RISK' : 'HIGH RISK';
+  const E = escapeHtml;
 
   const printWindow = window.open('', '_blank');
+  if (!printWindow) { alert('Your browser blocked the report window. Allow pop-ups for this page and press Export again.'); return; }
   printWindow.document.write(`
 <!DOCTYPE html>
 <html>
 <head>
-<title>Due Diligence — ${currentResult.company}</title>
+<title>Due Diligence — ${E(currentResult.company)}</title>
 <style>
   body { font-family: Georgia, serif; color: #1e293b; max-width: 780px; margin: 40px auto; padding: 0 30px; }
   .header { border-bottom: 3px solid #1e3a5f; padding-bottom: 20px; margin-bottom: 30px; }
@@ -3015,8 +3033,8 @@ function exportPDF() {
 <body>
 <div class="header">
   <div style="font-family:monospace;font-size:11px;letter-spacing:3px;color:var(--red);margin-bottom:12px;">STRICTLY CONFIDENTIAL</div>
-  <div class="co-name">${currentResult.company}</div>
-  <div class="meta">${currentResult.country} · ${currentResult.sectors?.join(', ') || 'General'} · Report Date: ${formatDate(currentResult.date)}</div>
+  <div class="co-name">${E(currentResult.company)}</div>
+  <div class="meta">${E(currentResult.country)} · ${E(currentResult.sectors?.join(', ') || 'General')} · Report Date: ${formatDate(currentResult.date)}</div>
   <div class="meta" style="margin-top:4px;">Prepared by: Jericho Due Diligence Engine</div>
   <div class="score-box ${score >= 76 ? 'green' : score >= 60 ? 'amber' : 'red'}" style="margin-top:16px;">
     <div class="score-num">${score}/100</div>
@@ -3025,43 +3043,43 @@ function exportPDF() {
 </div>
 
 <h2>Executive Summary</h2>
-<div class="prose">${stripInternalMarkers(r.executiveSummary || '').replace(/\n/g, '<br>')}</div>
+<div class="prose">${E(stripInternalMarkers(r.executiveSummary || '')).replace(/\n/g, '<br>')}</div>
 
 <h2>Score Rationale</h2>
-<div class="prose">${stripInternalMarkers(r.scoreRationale || '')}</div>
+<div class="prose">${E(stripInternalMarkers(r.scoreRationale || ''))}</div>
 
 ${(r.redFlags || []).length ? `
 <h2>Red Flags</h2>
-${(r.redFlags || []).map(f => `<div class="flag ${f.severity}"><strong>[${f.severity.toUpperCase()}] ${f.category}</strong> (${f.confidence || 'unrated'})<br>${stripInternalMarkers(f.description || '')}</div>`).join('')}
+${(r.redFlags || []).map(f => `<div class="flag ${safeSeverity(f.severity)}"><strong>[${safeSeverity(f.severity).toUpperCase()}] ${E(f.category)}</strong> (${E(f.confidence || 'unrated')})<br>${E(stripInternalMarkers(f.description || ''))}</div>`).join('')}
 ` : ''}
 
 ${(r.conflicts || []).length ? `
 <h2>Claim vs. Independent Findings</h2>
-${(r.conflicts || []).map(c => `<div class="flag medium"><strong>${c.field}</strong><br>Claimed: ${c.claimed}<br>Found: ${c.found}</div>`).join('')}
+${(r.conflicts || []).map(c => `<div class="flag medium"><strong>${E(c.field)}</strong><br>Claimed: ${E(c.claimed)}<br>Found: ${E(stripInternalMarkers(c.found))}</div>`).join('')}
 ` : ''}
 
 <h2>Company Information</h2>
 <table>
-${Object.entries(r.company || {}).map(([k, v]) => v ? `<tr><td>${k.replace(/([A-Z])/g,' $1').trim()}</td><td>${v}</td></tr>` : '').join('')}
+${Object.entries(r.company || {}).map(([k, v]) => v ? `<tr><td>${E(k.replace(/([A-Z])/g,' $1').trim())}</td><td>${formatFindings(v)}</td></tr>` : '').join('')}
 </table>
 
 <h2>People — Board Members & Directors</h2>
 ${(r.people || []).map(p => `
 <table>
-<tr><td>Name</td><td>${p.name}</td></tr>
-<tr><td>Role</td><td>${p.role}</td></tr>
-<tr><td>Confidence</td><td>${p.confidence || 'unrated'}</td></tr>
-<tr><td>Sanctions</td><td>${p.sanctionsCheck}</td></tr>
-<tr><td>PEP</td><td>${p.pepCheck}</td></tr>
-<tr><td>Court Records</td><td>${p.courtRecords}</td></tr>
-<tr><td>Bankruptcy</td><td>${p.bankruptcyCheck}</td></tr>
-<tr><td>Fraud Registry</td><td>${p.fraudRegistry}</td></tr>
-<tr><td>Notes</td><td>${p.notes || '—'}</td></tr>
+<tr><td>Name</td><td>${E(p.name)}</td></tr>
+<tr><td>Role</td><td>${E(p.role)}</td></tr>
+<tr><td>Confidence</td><td>${E(p.confidence || 'unrated')}</td></tr>
+<tr><td>Sanctions</td><td>${E(p.sanctionsCheck)}</td></tr>
+<tr><td>PEP</td><td>${E(p.pepCheck)}</td></tr>
+<tr><td>Court Records</td><td>${E(p.courtRecords)}</td></tr>
+<tr><td>Bankruptcy</td><td>${E(p.bankruptcyCheck)}</td></tr>
+<tr><td>Fraud Registry</td><td>${E(p.fraudRegistry)}</td></tr>
+<tr><td>Notes</td><td>${E(p.notes || '—')}</td></tr>
 </table>`).join('')}
 
 <h2>Business & Operations</h2>
 <table>
-${Object.entries(r.businessAndOperations || {}).map(([k, v]) => v !== null && v !== undefined ? `<tr><td>${k.replace(/([A-Z])/g,' $1').trim()}</td><td>${v}</td></tr>` : '').join('')}
+${Object.entries(r.businessAndOperations || {}).map(([k, v]) => v !== null && v !== undefined ? `<tr><td>${E(k.replace(/([A-Z])/g,' $1').trim())}</td><td>${formatFindings(v)}</td></tr>` : '').join('')}
 </table>
 ${docReviewForPDF()}
 
