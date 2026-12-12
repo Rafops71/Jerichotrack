@@ -477,6 +477,7 @@ vertical-align: middle;
 .confidence-badge.probable { background: rgba(129,140,248,0.15); color: var(--amber); border: 1px solid rgba(129,140,248,0.3); }
 .confidence-badge.unverified { background: rgba(100,116,139,0.15); color: var(--gray); border: 1px solid rgba(100,116,139,0.3); }
 .confidence-badge.notchecked { background: rgba(180,83,9,0.12); color: var(--amber); border: 1px solid rgba(180,83,9,0.35); }
+.confidence-badge.checkfailed { background: rgba(185,28,28,0.12); color: var(--red); border: 1px solid rgba(185,28,28,0.35); }
 .confidence-badge.notfound { background: rgba(71,85,105,0.10); color: var(--gray); border: 1px solid rgba(100,116,139,0.3); }
 .evidence-tag { color: var(--indigo); text-decoration: none; font-weight: 600; font-size: 11px; padding: 0 1px; border-bottom: 1px dotted var(--indigo); }
 .evidence-tag:hover { color: var(--navy); border-bottom-style: solid; }
@@ -862,7 +863,7 @@ color: #4f46e5;
         <button class="result-tab" onclick="showTab('people',this)">People</button>
         <button class="result-tab" onclick="showTab('business',this)">Business & Operations</button>
         <button class="result-tab" onclick="showTab('documents',this)">Documents</button>
-        <button class="result-tab" onclick="showTab('raw',this)">Raw Dump</button>
+        <button class="result-tab" onclick="showTab('raw',this)">Research Records</button>
       </div>
 
       <div class="result-content">
@@ -887,6 +888,8 @@ color: #4f46e5;
   <div class="view" id="view-history">
     <div class="search-panel" style="margin-bottom:24px;">
       <div class="panel-title">Research History</div>
+      <div class="prose" style="font-size:12px;color:var(--gray);margin-bottom:14px;">History is saved only in this browser on this device, and it is not encrypted. Anyone who can open this browser can read it. On a shared computer, clear it when you finish.
+        <button class="small-btn" onclick="clearAllHistory()" style="margin-left:8px;border-color:var(--red);color:var(--red);">Clear all history</button></div>
       <div id="historyList"></div>
     </div>
   </div>
@@ -2019,6 +2022,26 @@ function renderMechanicalChecks(result) {
   attachedDocs.forEach(function (d) {
     let block = '';
 
+    // How much of the document was actually read. Shown first, so nobody mistakes a partial read for a full one.
+    {
+      const total = d.pages || (d.provenance && d.provenance.pageCount) || null;
+      const read = d.pagesRead || null;
+      const methodName = { pdf_text: 'text inside the PDF', ocr: 'scanned-image reading (OCR)', 'pdf_text+ocr': 'PDF text plus scanned-image reading (OCR)' }[d.method] || (d.method || 'unknown');
+      const partial = !!(total && read && read < total);
+      const cut = !!d.truncatedAt;
+      const lowOcr = (typeof d.confidence === 'number' && d.confidence < 80);
+      const warn = partial || cut || lowOcr;
+      block += '<div class="doc-finding ' + (warn ? 'warn' : 'ok') + '">' +
+        '<div><strong>How much of this document was read</strong></div>' +
+        '<div class="doc-fline">Pages read: ' + escapeHtml(read || '?') + ' of ' + escapeHtml(total || '?') + ' · Method: ' + escapeHtml(methodName) +
+        (typeof d.confidence === 'number' ? ' · Reading quality: ' + escapeHtml(Math.round(d.confidence)) + '%' : '') + '</div>' +
+        (partial ? '<div class="doc-fline"><strong>Only the first ' + escapeHtml(read) + ' pages were read.</strong> Anything after that was NOT checked.</div>' : '') +
+        (cut ? '<div class="doc-fline"><strong>The text was cut short</strong> (too long). Later parts of the document were NOT checked.</div>' : '') +
+        (lowOcr ? '<div class="doc-fline"><strong>Reading quality is low.</strong> Names, numbers and tables may be wrong. Check the original.</div>' : '') +
+        (warn ? '<div class="doc-fline">Treat the findings below as incomplete.</div>' : '') +
+        '</div>';
+    }
+
     const p = d.provenance;
     if (p && !p.error) {
       const items = [];
@@ -2138,18 +2161,11 @@ async function runResearch() {
   document.getElementById('progressPanel').classList.add('active');
   document.getElementById('resultsPanel').classList.remove('active');
 
+  // Honest stages: the research runs on the server in one request, so we cannot see inside it.
   const steps = [
-    'Checking sanctions reference lists (OFAC, UN, EU, UK) and GLEIF',
-    'Searching independent corporate registries',
-    'Searching independent news and adverse media',
-    'Cross-referencing company website claims vs. independent sources',
-    'Verifying registered address and legal status',
-    'Checking directors and key persons individually',
-    'Identifying conflicts between claims and evidence',
-    'Assessing industry-specific and operational red flags',
-    'Scoring confidence per finding',
-    'Running independent verification pass',
-    'Compiling final report'
+    'Request prepared and sent',
+    'Research and verification running on the server (the checks are not shown one by one)',
+    'Preparing your report'
   ];
 
   renderProgressSteps(steps);
@@ -2158,11 +2174,9 @@ async function runResearch() {
   const prompt = buildPrompt(company, country, website, keyPerson, sectors, notes);
   let raw;
   try {
-    const [result] = await Promise.all([
-      callWorker(prompt, company, country, keyPerson, website, collectDocIdentifiers()),
-      animateProgress(steps)
-    ]);
-    raw = result;
+    animateProgress(steps);
+    raw = await callWorker(prompt, company, country, keyPerson, website, collectDocIdentifiers());
+    finishProgress();
   } catch (err) {
     raw = { error: true, rawText: 'Request failed: ' + (err?.message || 'Unknown error') + '. Check that your Worker URL is correct and the Worker is deployed.' };
   }
@@ -2215,16 +2229,18 @@ function renderProgressSteps(steps) {
   `).join('');
 }
 
+// Progress is shown only for what we can actually know: the request was sent, the
+// server is working, and the report is being prepared once the answer arrives.
 async function animateProgress(steps) {
   const bar = document.getElementById('progressBar');
-  for (let i = 0; i < steps.length; i++) {
-    document.querySelectorAll('.step-item').forEach(s => s.classList.remove('active'));
-    const el = document.getElementById('step-' + i);
-    if (el) el.classList.add('active');
-    bar.style.width = ((i + 1) / steps.length * 85) + '%';
-    await sleep(600 + Math.random() * 400);
-    if (el) { el.classList.remove('active'); el.classList.add('done'); }
-  }
+  const mark = (i, cls) => { const el = document.getElementById('step-' + i); if (el) { el.classList.remove('active', 'done'); el.classList.add(cls); } };
+  mark(0, 'done');
+  mark(1, 'active');
+  bar.style.width = '40%';
+}
+function finishProgress() {
+  const bar = document.getElementById('progressBar');
+  [0, 1, 2].forEach(i => { const el = document.getElementById('step-' + i); if (el) { el.classList.remove('active'); el.classList.add('done'); } });
   bar.style.width = '100%';
 }
 
@@ -2263,6 +2279,7 @@ VERIFICATION RULES — CRITICAL:
    - "probable": suggested by independent sources in the evidence but not fully corroborated, or corroborated only by medium-confidence sources
    - "unverified": only a claim exists (e.g. company website), with no independent confirmation found in the evidence provided
    - "not_checked": a check was NOT PERFORMED - no registry was reachable, no account-free search exists, no identifier was available, or the source could not be read. This is NOT the same as not_found and must never be written as not_found. Use it whenever the tool could not look, as opposed to looked and found nothing.
+   - "check_failed": a check was ATTEMPTED but the source was down, blocked or returned an error, so nothing could be read. This is NOT the same as not_found (looked and found nothing) or not_checked (never attempted).
    - "not_found": a check WAS performed and returned nothing; the evidence provided does not cover this — this is itself meaningful and must be stated plainly, never silently omitted or filled with assumption
 4. Do NOT fill gaps with assumptions. If the evidence provided does not cover something, say "not_found" — do not guess or infer based on similar companies or general patterns.
 5. Flag every inconsistency between what the company claims and what the evidence shows as a "conflict."
@@ -2284,14 +2301,14 @@ Respond ONLY with a valid JSON object (no markdown, no backticks, no preamble) w
   "scoreRationale": "<2-3 sentence explanation of the score, referencing the balance of verified vs. unverified vs. missing evidence>",
   "executiveSummary": "<3-5 paragraph executive summary of findings, written with analytical precision, explicitly distinguishing verified facts from unverified claims from gaps>",
   "redFlags": [
-    { "severity": "high|medium|low", "category": "<category>", "description": "<detailed description of the red flag>", "confidence": "verified|probable|unverified|not_found|not_checked" }
+    { "severity": "high|medium|low", "category": "<category>", "description": "<detailed description of the red flag>", "confidence": "verified|probable|unverified|not_found|not_checked|check_failed" }
   ],
   "conflicts": [
     { "field": "<what is being compared>", "claimed": "<what company claims>", "found": "<what independent sources show, or 'no independent information found'>" }
   ],
   "company": {
     "registrationStatus": "<active/inactive/not found/unclear>",
-    "registrationConfidence": "verified|probable|unverified|not_found|not_checked",
+    "registrationConfidence": "verified|probable|unverified|not_found|not_checked|check_failed",
     "registrationSource": "<which registry or source, e.g. 'CIPC South Africa', 'not searched — no public registry identified'>",
     "incorporationDate": "<date or not found>",
     "registeredAddress": "<address>",
@@ -2312,7 +2329,7 @@ Respond ONLY with a valid JSON object (no markdown, no backticks, no preamble) w
       "name": "<person name>",
       "role": "<their role>",
       "source": "website|registry|both|other",
-      "confidence": "verified|probable|unverified|not_found|not_checked",
+      "confidence": "verified|probable|unverified|not_found|not_checked|check_failed",
       "sanctionsCheck": "not_checked|flagged_in_evidence",
       "pepCheck": "clear|flagged|not found",
       "courtRecords": "clear|flagged|not found",
@@ -2442,12 +2459,12 @@ function normalizeReport(obj) {
     safe.redFlags = safe.redFlags.map(function (f) {
       if (!f || typeof f !== 'object') return f;
       const sevRaw = normalizeScalar(f.severity);
-      const sev = (typeof sevRaw === 'string' ? sevRaw.toLowerCase() : sevRaw) || 'low';
+      const sev = safeSeverity(sevRaw);
       return {
         severity: sev,
         category: normalizeScalar(f.category) || 'General',
         description: normalizeScalar(f.description) || '',
-        confidence: normalizeScalar(f.confidence)
+        confidence: safeConfidence(normalizeScalar(f.confidence))
       };
     });
   }
@@ -2468,6 +2485,7 @@ function normalizeReport(obj) {
       if (!p || typeof p !== 'object') return p;
       const np = {};
       Object.keys(p).forEach(function (k) { np[k] = normalizeScalar(p[k]); });
+      if (np.confidence !== undefined) np.confidence = safeConfidence(np.confidence);
       return np;
     });
   }
@@ -2535,6 +2553,12 @@ function riskBand(score, r) {
   return { cls: score >= 76 ? 'green' : score >= 60 ? 'amber' : 'red',
            label: score >= 76 ? 'LOW RISK' : score >= 60 ? 'MODERATE RISK' : 'HIGH RISK', sources: sources, insufficient: false };
 }
+const ALLOWED_CONFIDENCE = ['verified', 'probable', 'unverified', 'not_found', 'not_checked', 'check_failed'];
+function safeConfidence(v) {
+  if (v === null || v === undefined || v === '') return v;
+  const x = String(v).toLowerCase().trim();
+  return ALLOWED_CONFIDENCE.indexOf(x) >= 0 ? x : 'unverified';   // anything unexpected is never trusted
+}
 function clampScore(v) {
   const x = Math.round(Number(v));
   return isFinite(x) ? Math.max(0, Math.min(100, x)) : 0;
@@ -2574,11 +2598,11 @@ function renderSelfCheck(r) {
   const sc = r.selfCheck;
   if (!sc) return '';
   if (!sc.performed) {
-    return `<div class="section-header" style="margin-top:28px;">Automated Verification Pass</div>
+    return `<div class="section-header" style="margin-top:28px;">Independent Findings Check</div>
       <div class="prose" style="color:var(--gray);">${escapeHtml(sc.note || 'The automated verification pass did not complete for this run.')}</div>`;
   }
   const claims = Array.isArray(sc.unsupportedClaims) ? sc.unsupportedClaims : [];
-  let html = '<div class="section-header" style="margin-top:28px;">Automated Verification Pass</div>';
+  let html = '<div class="section-header" style="margin-top:28px;">Independent Findings Check</div>';
   html += `<div class="prose" style="color:var(--gray);font-size:12px;margin-bottom:14px;">A second, independent AI pass checked the report above against the same evidence, looking only for claims that aren't actually backed by it. This is a cross-check, not a guarantee - always use your own judgment.</div>`;
   if (claims.length === 0) {
     html += '<div class="prose">No unsupported claims flagged.</div>';
@@ -2628,7 +2652,8 @@ function confBadge(conf) {
     probable: ['probable', 'Probable'],
     unverified: ['unverified', 'Unverified'],
     not_found: ['notfound', 'Not Found'],
-    not_checked: ['notchecked', 'Not Checked']
+    not_checked: ['notchecked', 'Not Checked'],
+    check_failed: ['checkfailed', 'Check Failed']
   };
   const [cls, label] = map[key] || ['unverified', escapeHtml(conf)];
   return `<span class="confidence-badge ${cls}">${label}</span>`;
@@ -2768,7 +2793,7 @@ function renderResults(result) {
     <div class="section-header">Data Sources & Registries</div>
     <div class="info-grid">
       ${infoCard('Trade Data Sources', bo.tradeDataSources)}
-      ${infoCard('Registries Searched', formatFindings(bo.governmentRegistriesChecked) || 'See raw dump for details.')}
+      ${infoCard('Registries Searched', formatFindings(bo.governmentRegistriesChecked) || 'See Research Records tab for details.')}
     </div>
     ${bo.additionalFindings ? `<div class="section-header">Additional Findings</div><div class="prose">${linkifyEvidence(formatFindingsRaw(bo.additionalFindings), r.evidenceIndex)}</div>` : ''}
   `;
@@ -2776,7 +2801,7 @@ function renderResults(result) {
   renderDocumentsTab(result);
 
   document.getElementById('tab-raw').innerHTML = `
-    <div class="section-header">Complete Raw Research Dump</div>
+    <div class="section-header">Complete Research Records</div>
     <div class="raw-dump">${escapeHtml(r.rawDump || JSON.stringify(r, null, 2))}</div>
   `;
 }
@@ -2809,7 +2834,8 @@ function badge(label, status) {
   const s = (typeof status === 'string') ? status.toLowerCase() : '';
   const cls = s === 'clear' ? 'clear' : s === 'flagged' ? 'flagged' : 'unknown';
   const icon = s === 'clear' ? '✓' : s === 'flagged' ? '✕' : '?';
-  return `<div class="check-badge ${cls}">${icon} ${label}</div>`;
+  const note = s.indexOf('check_failed') === 0 ? ' — check failed' : s.indexOf('not_checked') === 0 ? ' — not checked' : s.indexOf('not_found') === 0 ? ' — not found' : '';
+  return `<div class="check-badge ${cls}">${icon} ${label}${note}</div>`;
 }
 
 function statusColor(s) {
@@ -2883,8 +2909,8 @@ function renderHistory() {
     return `
       <div class="history-item">
         <div class="history-left">
-          <div class="history-company">${h.company}</div>
-          <div class="history-meta">${h.country} · ${h.sectors?.join(', ') || 'General'} · Last run: ${formatDate(h.date)} · ${runs} run${runs > 1 ? 's' : ''}</div>
+          <div class="history-company">${escapeHtml(h.company)}</div>
+          <div class="history-meta">${escapeHtml(h.country)} · ${escapeHtml(h.sectors?.join(', ') || 'General')} · Last run: ${formatDate(h.date)} · ${runs} run${runs > 1 ? 's' : ''}</div>
         </div>
         <div class="history-right">
           <div class="score-pill ${colorClass}">${score}</div>
@@ -2901,11 +2927,19 @@ function renderHistory() {
           <div class="doc-upload-label">+ Attach Document (SGS, License, Past Performance...)</div>
         </div>
         <div class="doc-list" id="doclist-${i}">
-          ${(h.docs || []).map(d => `<div class="doc-item"><span>${d.name}</span><span style="color:var(--gray)">${d.date}</span></div>`).join('')}
+          ${(h.docs || []).map(d => `<div class="doc-item"><span>${escapeHtml(d.name)}</span><span style="color:var(--gray)">${escapeHtml(d.date)}</span></div>`).join('')}
         </div>
       </div>
     `;
   }).join('') + '</div>';
+}
+
+function clearAllHistory() {
+  if (!researchHistory.length) { alert('History is already empty.'); return; }
+  if (!confirm('Delete ALL ' + researchHistory.length + ' saved research entries from this browser? This cannot be undone.')) return;
+  researchHistory.length = 0;
+  localStorage.removeItem('jdd_history');
+  renderHistory();
 }
 
 function deleteFromHistory(i) {
