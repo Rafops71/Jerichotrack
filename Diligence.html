@@ -350,6 +350,8 @@ border: 1px solid;
 }
 .score-banner.green { background: rgba(16,185,129,0.15); border-color: var(--green-soft); }
 .score-banner.amber { background: rgba(129,140,248,0.15); border-color: var(--amber); }
+.score-banner.gray { background: rgba(148,163,184,0.15); border-color: #94a3b8; }
+.score-banner.gray .score-number, .score-banner.gray .score-label { color: #64748b; }
 .score-banner.red { background: rgba(248,113,113,0.15); border-color: var(--red-soft); }
 
 .score-left { display: flex; flex-direction: column; gap: 6px; }
@@ -2523,6 +2525,16 @@ function formatFindings(val) {
   if (val && typeof val === 'object' && typeof val.__html === 'string') return val.__html;
   return escapeHtml(formatFindingsRaw(val)).replace(/\n/g, '<br>');
 }
+// Fewer than this many cited sources = not enough to call a company low or moderate risk.
+const MIN_SOURCES_FOR_RISK = 3;
+function riskBand(score, r) {
+  const sources = (r && r.evidenceIndex && typeof r.evidenceIndex === 'object') ? Object.keys(r.evidenceIndex).length : 0;
+  if (score >= 60 && sources < MIN_SOURCES_FOR_RISK) {
+    return { cls: 'gray', label: 'INSUFFICIENT EVIDENCE — RISK NOT DETERMINED', sources: sources, insufficient: true };
+  }
+  return { cls: score >= 76 ? 'green' : score >= 60 ? 'amber' : 'red',
+           label: score >= 76 ? 'LOW RISK' : score >= 60 ? 'MODERATE RISK' : 'HIGH RISK', sources: sources, insufficient: false };
+}
 function clampScore(v) {
   const x = Math.round(Number(v));
   return isFinite(x) ? Math.max(0, Math.min(100, x)) : 0;
@@ -2633,8 +2645,9 @@ function renderResults(result) {
   }
 
   const score = clampScore(r.score);
-  const colorClass = score >= 76 ? 'green' : score >= 60 ? 'amber' : 'red';
-  const colorLabel = score >= 76 ? 'LOW RISK' : score >= 60 ? 'MODERATE RISK' : 'HIGH RISK';
+  const band = riskBand(score, r);
+  const colorClass = band.cls;
+  const colorLabel = band.label;
 
   document.getElementById('scoreBanner').innerHTML = `
     <div class="score-banner ${colorClass}">
@@ -2645,6 +2658,7 @@ function renderResults(result) {
       <div class="score-right">
         <div class="score-number">${score}</div>
         <div class="score-label">${colorLabel}</div>
+        ${band.insufficient ? `<div style="font-size:11px;margin-top:6px;max-width:260px;color:#64748b;">Only ${band.sources} source(s) found. The number above is the AI's guess and should not be relied on.</div>` : ''}
       </div>
     </div>
   `;
@@ -2998,7 +3012,8 @@ function exportPDF() {
   if (!currentResult || !currentResult.raw) { alert('No results to export.'); return; }
   const r = currentResult.raw;
   const score = clampScore(r.score);
-  const colorLabel = score >= 76 ? 'LOW RISK' : score >= 60 ? 'MODERATE RISK' : 'HIGH RISK';
+  const band = riskBand(score, r);
+  const colorLabel = band.label;
   const E = escapeHtml;
 
   const printWindow = window.open('', '_blank');
@@ -3016,6 +3031,7 @@ function exportPDF() {
   .score-box { display: inline-block; padding: 12px 24px; border-radius: 4px; margin: 20px 0; }
   .score-box.green { background: #ecfdf5; border: 2px solid #34d399; color: var(--green); }
   .score-box.amber { background: #eef2ff; border: 2px solid #818cf8; color: #4f46e5; }
+  .score-box.gray { background: #f1f5f9; border: 2px solid #94a3b8; color: #475569; }
   .score-box.red { background: #fef2f2; border: 2px solid #fb7185; color: var(--red); }
   .score-num { font-size: 36px; font-weight: bold; }
   h2 { font-size: 14px; letter-spacing: 3px; text-transform: uppercase; color: #1e3a5f; border-bottom: 1px solid #ddd; padding-bottom: 6px; margin: 28px 0 14px; }
@@ -3036,7 +3052,7 @@ function exportPDF() {
   <div class="co-name">${E(currentResult.company)}</div>
   <div class="meta">${E(currentResult.country)} · ${E(currentResult.sectors?.join(', ') || 'General')} · Report Date: ${formatDate(currentResult.date)}</div>
   <div class="meta" style="margin-top:4px;">Prepared by: Jericho Due Diligence Engine</div>
-  <div class="score-box ${score >= 76 ? 'green' : score >= 60 ? 'amber' : 'red'}" style="margin-top:16px;">
+  <div class="score-box ${band.cls}" style="margin-top:16px;">
     <div class="score-num">${score}/100</div>
     <div style="font-size:11px;letter-spacing:2px;font-family:monospace;">${colorLabel}</div>
   </div>
