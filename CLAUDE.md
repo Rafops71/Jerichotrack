@@ -17,8 +17,6 @@ permissions. Do not ask him whether you have access. Try it first with one small
   - If the connector says it needs authorizing, tell him in one line: "claude.ai, Settings,
     Connectors, Cloudflare, Connect."
   - R2 storage is not switched on in this Cloudflare account; tell him once if a project needs it.
-- Never ask him to paste a token or key into the chat. If a new key is needed, use the secure
-  credential form and say in one line what it is for.
 - If a request fails, say exactly which permission is missing and the single place to fix it.
   One link, one step.
 
