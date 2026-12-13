@@ -947,7 +947,10 @@ function cleanModelText(t) {
  */
 const EXAONE_URL = "https://api.exaone.ai/v1/chat/completions";
 const EXAONE_MODEL = "k-exaone";
-const CF_MODEL = "@cf/openai/gpt-oss-120b";
+// Backup model on Cloudflare: tests 13 Dec showed GLM follows the report format and does not overclaim; gemma did not.
+const CF_MODEL = "@cf/zai-org/glm-4.7-flash";
+const CF_MODEL_GLM = "@cf/zai-org/glm-4.7-flash";
+const CF_MODEL_GEMMA = "@cf/google/gemma-4-26b-a4b-it";
 
 function plainResponse(status, obj) {
   return new Response(JSON.stringify(obj), { status: status, headers: { "Content-Type": "application/json" } });
@@ -972,7 +975,7 @@ async function callOpenAICompatible(url, key, model, prompt, maxTokens, temperat
 
 async function callCloudflareAI(env, prompt, maxTokens, temperature) {
   try {
-    const out = await env.AI.run(CF_MODEL, {
+    const out = await env.AI.run(env.FORCE_ENGINE === "cf-gemma" ? CF_MODEL_GEMMA : CF_MODEL, {
       messages: [{ role: "user", content: prompt }],
       max_tokens: maxTokens,
       temperature: temperature
@@ -1040,6 +1043,13 @@ async function callMistral(env, prompt, maxTokens, temperature) {
     let body = "";
     try { body = (await resp.clone().text()).slice(0, 300); } catch (e) {}
     attempts.push(name + " -> " + resp.status + " " + body + " [prompt chars " + prompt.length + "]");
+  }
+  const force = env.FORCE_ENGINE || "";
+  if (force.indexOf("cf") === 0) {
+    if (!env.AI) return plainResponse(502, { error: "no_ai_binding" });
+    const rf = await callCloudflareAI(env, prompt, maxTokens, temperature);
+    if (!rf.ok) await note("CloudflareAI(" + force + ")", rf);
+    return rf.ok ? rf : plainResponse(502, { error: "all_ai_services_failed", attempts: attempts });
   }
   if (env.EXAONE_API_KEY) {
     const r0 = await callOpenAICompatible(EXAONE_URL, env.EXAONE_API_KEY, EXAONE_MODEL, prompt, Math.max(maxTokens * 2, maxTokens + 6000), temperature, { reasoning_effort: "low", stream: true });
@@ -1269,6 +1279,9 @@ export default {
     } catch (e) {
       return json({ error: "Invalid request body" }, 400);
     }
+
+    // Testing aid: body.engine = "exaone" | "cf-gemma" | "cf-glm" forces one AI service (no fallback).
+    if (typeof body.engine === "string") env = Object.assign({}, env, { FORCE_ENGINE: body.engine });
 
     if (!env.EXAONE_API_KEY && !env.AI && !env.MISTRAL_API_KEY) {
       return json({ error: "Worker has no AI service set up - add EXAONE_API_KEY (Settings > Variables and Secrets) or an AI binding named AI" }, 500);
