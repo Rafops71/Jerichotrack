@@ -1002,7 +1002,7 @@ async function collectStream(resp) {
   try {
     const reader = resp.body.getReader();
     const dec = new TextDecoder();
-    let buf = "", text = "", finish = "stop", sawAny = false;
+    let buf = "", text = "", finish = "stop", sawAny = false, nEv = 0, nSkipped = 0, sample = "";
     for (;;) {
       const chunk = await reader.read();
       if (chunk.done) break;
@@ -1014,6 +1014,7 @@ async function collectStream(resp) {
         if (line.indexOf("data:") !== 0) continue;
         const data = line.slice(5).trim();
         if (!data || data === "[DONE]") continue;
+        nEv++;
         try {
           const d = JSON.parse(data);
           const c = d.choices && d.choices[0];
@@ -1026,6 +1027,7 @@ async function collectStream(resp) {
       }
     }
     if (!sawAny) return plainResponse(502, { error: "exaone_empty_stream" });
+    if (!text.trim()) return plainResponse(502, { error: "exaone_empty_answer", finish_reason: finish, note: "no answer text", events: nEv, skipped: nSkipped, sample: sample });
     return plainResponse(200, { choices: [{ message: { content: text }, finish_reason: finish }] });
   } catch (e) {
     return plainResponse(502, { error: "exaone_stream_failed", message: (e && e.message) || "stream failed" });
@@ -1040,7 +1042,7 @@ async function callMistral(env, prompt, maxTokens, temperature) {
     attempts.push(name + " -> " + resp.status + " " + body + " [prompt chars " + prompt.length + "]");
   }
   if (env.EXAONE_API_KEY) {
-    const r0 = await callOpenAICompatible(EXAONE_URL, env.EXAONE_API_KEY, EXAONE_MODEL, prompt, maxTokens, temperature, { reasoning_effort: "low", stream: true });
+    const r0 = await callOpenAICompatible(EXAONE_URL, env.EXAONE_API_KEY, EXAONE_MODEL, prompt, Math.max(maxTokens * 2, maxTokens + 6000), temperature, { reasoning_effort: "low", stream: true });
     const r = await collectStream(r0);
     if (r.ok) return r;
     await note("EXAONE", r);
