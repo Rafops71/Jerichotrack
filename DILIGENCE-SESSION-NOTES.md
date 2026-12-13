@@ -117,3 +117,28 @@ ChatGPT/DeepSeek/Grok were also consulted; none found a fully verified free opti
 3. Page change on the branch (not merged): `Diligence.html` now says "no permission or credit" for 402/403 and only says "check Worker URL" when the Worker is unreachable (robot diligence 8/8). Needs his approval to merge to main.
 4. Not yet approved/offered: phone-layout/summary improvements, 2 more robot checks, updating CLAUDE.md/ROBOT.md for Diligence checklist, merging this notes file to main.
 5. Worker code still is not in the repo's main; the copy on the branch is the source of truth.
+
+## UPDATE 13 Dec 2026 - automatic sanctions screening (built, live on the Worker, branch only)
+
+What it is: the Worker now compares the company name (and the key person's name, if given) with stored copies of the
+four official lists (OFAC SDN+ALT, UN consolidated, UK FCDO, EU full list). Names only. It never says "cleared".
+- Source files (all verified keyless twice, 13 Dec): OFAC `sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV` and `ALT.CSV`;
+  UN `scsanctions.un.org/resources/xml/en/consolidated.xml`; UK `sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.xml`
+  (the old OFSI list closed 28 Jan 2026); EU `webgate.ec.europa.eu/fsd/fsf/public/files/xmlFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw`
+  (the token is a fixed value, not an official guarantee - it could change).
+- Why stored copies: Worker is on the Cloudflare FREE plan (10 ms CPU per request), so the 56 MB of XML cannot be read per search.
+- Build: `scripts/build-sanctions-index.mjs <downloads> <out>` (33,561 entries -> 256 buckets, 27 MB, largest piece 292 KB);
+  upload: `scripts/upload-sanctions-index.mjs <out> <accountId> <kvNamespaceId>` (KV keys `sanc:b0..b255`, `sanc:meta`);
+  matcher: `scripts/sanctions-match.mjs` (same logic copied into the Worker).
+- THE COPY GOES STALE. Built 13 Dec 2026. Not refreshed automatically yet. The report states the copy date.
+- Live tests (13 Dec): Rosneft -> possible_match (OFAC 17022, UK RUS3064) worded as name similarity; Marks & Spencer -> no_name_match,
+  worded "not a clearance"; Tesco + person "Vladimir Putin" -> company clean, person flagged separately. No forbidden phrases.
+- Known limits: exact word match only (misspellings / transliterations can be missed); common-name people produce noise; searches still take 2-5 min.
+
+## Council findings 13 Dec (3 engineers, debated, then tested)
+- Cloudflare Workers AI: tested live. gemma-4 overclaimed ("verified" on web evidence) and ignored the report format -> rejected.
+  GLM-4.7-Flash followed the format, no overclaiming -> now the Cloudflare backup. EXAONE stays primary.
+- Cloudflare free plan = 10 ms CPU: explains intermittent "exceeded CPU" failures; occasional overruns tolerated, repeated ones killed.
+- Other verified items not yet built: RDAP domain age (rdap.org), crt.sh first-certificate date, UK Gazette insolvency feed
+  (thegazette.co.uk/all-notices/notice/data.json), ICIJ Offshore Leaks reconcile API (POST form `queries`), Norway Brreg, Czech ARES (GET/POST works).
+- Not trusted: any fixed "20 reports a day" number, Gemini free limits (only visible in his AI Studio account), NVIDIA free tier.

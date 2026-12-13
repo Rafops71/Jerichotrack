@@ -1072,9 +1072,113 @@ async function callMistral(env, prompt, maxTokens, temperature) {
   return plainResponse(502, { error: "all_ai_services_failed", attempts: attempts });
 }
 
+/* ---------------------------------------------------------------------------------------
+ * SANCTIONS NAME SCREENING against stored copies of the official lists (OFAC, UN, UK FCDO, EU).
+ * The copies are built offline by scripts/build-sanctions-index.mjs and stored in KV as
+ * "sanc:b0".."sanc:b255" and "sanc:meta". Matching logic is identical to scripts/sanctions-match.mjs.
+ * Name matching only: it is a screening aid, never a clearance.
+ * ------------------------------------------------------------------------------------- */
+const SANC_BUCKETS = 256;
+function sancNormalise(s) {
+  return String(s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/&/g, " and ").replace(/[^a-z0-9Ѐ-ӿ؀-ۿ一-鿿]+/g, " ").trim();
+}
+function sancFnv(token) { let h = 0x811c9dc5; for (let i = 0; i < token.length; i++) { h ^= token.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h % SANC_BUCKETS; }
+const SANC_LEGAL = new Set(["plc", "ltd", "limited", "llc", "inc", "incorporated", "corp", "corporation", "co", "company", "sa", "sarl", "gmbh", "ag", "bv", "nv", "spa", "srl", "the", "and", "of", "de", "la", "le", "llp", "lp", "pty", "oy", "ab", "as", "kg", "ooo", "jsc"]);
+function sancCore(norm) { return norm.split(" ").filter(function (t) { return t && !SANC_LEGAL.has(t); }); }
+
+async function sancScreenName(name, meta, getBucket) {
+  const q = sancNormalise(name);
+  const qCore = sancCore(q);
+  if (!qCore.length) return { name: name, matches: [], note: "no usable name" };
+  const freq = new Set(meta.frequent || []);
+  let pick = qCore.filter(function (t) { return t.length >= 3 && !freq.has(t); });
+  if (!pick.length) pick = qCore.filter(function (t) { return t.length >= 2; });
+  pick = Array.from(new Set(pick)).slice(0, 6);
+  const bks = Array.from(new Set(pick.map(sancFnv)));
+  const qset = new Set(qCore), found = new Map();
+  for (const b of bks) {
+    const rows = (await getBucket(b)) || [];
+    for (const row of rows) {
+      const aCore = sancCore(row[0]);
+      if (!aCore.length) continue;
+      const aset = new Set(aCore);
+      const aInQ = aCore.every(function (t) { return qset.has(t); });
+      const qInA = qCore.every(function (t) { return aset.has(t); });
+      if (!aInQ && !qInA) continue;
+      const exact = aInQ && qInA;
+      if (!exact && Math.min(aCore.length, qCore.length) < 2) continue;
+      const key = row[1] + ":" + row[2];
+      const kind = exact ? "exact" : aInQ ? "listed-name-inside-query" : "query-inside-listed-name";
+      const prev = found.get(key);
+      if (!prev || (kind === "exact" && prev.kind !== "exact")) found.set(key, { source: row[1], ref: row[2], type: row[3], listed_as: row[4], programme: row[5], matched_name: row[0], kind: kind });
+    }
+  }
+  const matches = Array.from(found.values()).sort(function (x, y) { return (x.kind === "exact" ? 0 : 1) - (y.kind === "exact" ? 0 : 1); }).slice(0, 8);
+  return { name: name, matches: matches };
+}
+
+async function runSanctionsScreen(env, names) {
+  if (!env.DILIGENCE_CACHE) return { outcome: "not_available", note: "No storage is attached to this Worker, so the stored sanctions lists cannot be read." };
+  try {
+    const meta = await env.DILIGENCE_CACHE.get("sanc:meta", "json");
+    if (!meta) return { outcome: "not_available", note: "The stored copies of the sanctions lists have not been loaded." };
+    const memo = {};
+    const getBucket = async function (i) {
+      if (!(i in memo)) memo[i] = await env.DILIGENCE_CACHE.get("sanc:b" + i, "json");
+      return memo[i];
+    };
+    const results = [];
+    for (const n of names) {
+      if (n && String(n).trim()) results.push(await sancScreenName(String(n).trim(), meta, getBucket));
+    }
+    const total = results.reduce(function (a, r) { return a + r.matches.length; }, 0);
+    return { outcome: total ? "possible_match" : "no_name_match", built: meta.built, counts: meta.counts, results: results };
+  } catch (e) {
+    return { outcome: "not_available", note: "The sanctions screening failed to run: " + ((e && e.message) || "unknown error") };
+  }
+}
+
+function sanctionsEvidenceText(r) {
+  if (!r || r.outcome === "not_available") {
+    return "OUTCOME: check_not_performed. " + ((r && r.note) || "Not run.") + " Say plainly that automatic sanctions screening could not be done and that the manual links must be used.";
+  }
+  const c = r.counts || {};
+  const lists = "OFAC (" + (c.OFAC || 0) + " entries), UN (" + (c.UN || 0) + "), UK FCDO (" + (c.UK || 0) + "), EU (" + (c.EU || 0) + ")";
+  let t = "Stored copies of the official lists, copy built " + (r.built || "unknown date") + ": " + lists + ".\n";
+  r.results.forEach(function (x) {
+    t += "Name checked: \"" + x.name + "\" -> ";
+    if (!x.matches.length) { t += "no name match in these lists.\n"; return; }
+    t += x.matches.length + " NAME SIMILARITY CANDIDATE(S) (not confirmed identities):\n";
+    x.matches.forEach(function (m) {
+      t += "  - list " + m.source + ", reference " + m.ref + ", listed as \"" + m.listed_as + "\" (" + ({ P: "individual", E: "entity", V: "vessel/aircraft" }[m.type] || "entry") + "), programme " + (m.programme || "n/a") + ", match type: " + m.kind + ".\n";
+    });
+  });
+  t += "OUTCOME: " + r.outcome + ".";
+  return t;
+}
+
+const SANCTIONS_SCREEN_RULES =
+  "SANCTIONS NAME-SCREENING WORDING RULES - THESE ARE ABSOLUTE (this tool has previously produced a false sanctions " +
+  "match against a real, clean company; do not repeat that):\n" +
+  "- The screening above compared NAMES ONLY against stored copies of the official lists on the date shown. It cannot " +
+  "see dates of birth, addresses or identity.\n" +
+  "- no_name_match: say 'no name match was found in the stored copies of the OFAC, UN, UK and EU lists (copy dated X)'. " +
+  "You are FORBIDDEN from writing cleared, not sanctioned, no sanctions, sanctions-free, passed, or anything that " +
+  "implies a clearance. State that name screening can miss spelling variants and transliterations and that the " +
+  "official links must still be used for a final human check.\n" +
+  "- possible_match: report each candidate exactly as listed (list, reference, listed-as name, match type) and say " +
+  "the identity of the counterparty is NOT established, because different people and companies share names. You may " +
+  "NOT state or imply that the company or person IS sanctioned. Put it in the red flags as 'name similarity with a " +
+  "sanctions-list entry - human verification required before any dealing', and tell the reader to compare registered " +
+  "address, directors, dates of birth and the full list entry. A match type of 'exact' is stronger than a partial one, " +
+  "but still not an identification.\n" +
+  "- check_not_performed: say automatic sanctions screening could not be done. Never call it clear.\n" +
+  "- Never invent a list entry, reference number or programme. Only report candidates that appear in the screening text.\n";
+
 const SANCTIONS_LINKS_NOTE =
-  "OFFICIAL FREE SANCTIONS LISTS (no automated check was performed - these are the correct " +
-  "official sources for a human to verify sanctions status directly): " +
+  "OFFICIAL FREE SANCTIONS LISTS (the automatic name screening further below is a first pass only - these are the correct " +
+  "official sources for a human to do the final sanctions check directly): " +
   "OFAC Specially Designated Nationals list (US Treasury): https://sanctionslist.ofac.treas.gov | " +
   "EU Consolidated Sanctions List: https://webgate.ec.europa.eu/fsd/fsf | " +
   "UK Sanctions List: https://www.gov.uk/government/publications/the-uk-sanctions-list | " +
@@ -1642,6 +1746,10 @@ export default {
     }
 
     /* --- evidence block --- */
+    let sanctionsScreen;
+    try { sanctionsScreen = await runSanctionsScreen(env, [companyName, keyPerson]); }
+    catch (eS) { sanctionsScreen = { outcome: "not_available", note: "Sanctions screening threw an error." }; }
+
     const registryBlock =
       "OFFICIAL COMPANY REGISTRY CHECK (performed live by this Worker, or explicitly not performed - read the OUTCOME):\n" +
       (registryEid ? "EVIDENCE ID: [" + registryEid + "]\n" : "") +
@@ -1653,6 +1761,7 @@ export default {
     const evidenceBlock =
       "IDENTIFIERS CLAIMED IN THE COUNTERPARTY'S OWN UPLOADED DOCUMENTS:\n" + identifierBlock + "\n\n" +
       "SANCTIONS & REGISTRY REFERENCE LINKS:\n" + manualLinkNote + "\n\n" +
+      "AUTOMATIC SANCTIONS NAME SCREENING (performed by this Worker against stored copies of the official lists):\n" + sanctionsEvidenceText(sanctionsScreen) + "\n\n" +
       registryBlock + "\n\n" +
       "GLEIF LEGAL ENTITY IDENTIFIER CHECK (free, live, automated - api.gleif.org):\n" + gleifText + "\n\n" +
       "WEB SEARCH RESULTS (Serper.dev, tagged by estimated source confidence tier and by an evidence ID like [E3]):\n" + searchSummaryText + "\n\n" +
@@ -1663,7 +1772,7 @@ export default {
       "base your findings only on what appears below, per the verification rules above):\n" +
       evidenceBlock +
       "\n=====================================\n\n" +
-      REGISTRY_WORDING_RULES + "\n" +
+      REGISTRY_WORDING_RULES + "\n" + SANCTIONS_SCREEN_RULES + "\n" +
       SELF_PUBLISHED_RULE + "\n" +
       "EVIDENCE CITATION RULE: each source above is tagged with an ID like [E1], [E2], etc. Whenever a specific " +
       "finding, red flag, conflict, or note is grounded in one of these sources, include its ID directly in your " +
@@ -1724,6 +1833,13 @@ export default {
         reportObj.documentIdentifiers = docIdentifiers.map(function (d) {
           return { type: d.type, raw: d.raw, normalized: d.normalized, docId: d.docId, line: d.line, validation: d.validation };
         });
+        reportObj.sanctionsScreening = {
+          outcome: sanctionsScreen ? sanctionsScreen.outcome : "not_available",
+          listsCopyBuilt: sanctionsScreen ? sanctionsScreen.built : null,
+          results: sanctionsScreen && sanctionsScreen.results ? sanctionsScreen.results : [],
+          note: sanctionsScreen ? sanctionsScreen.note : null,
+          caveat: "Name screening only. Not a clearance. Final check must use the official lists."
+        };
         reportObj.vatCheck = {
           outcome: viesResult ? viesResult.outcome : "not_attempted",
           vat: viesResult && viesResult.countryCode ? (viesResult.countryCode + viesResult.vatNumber) : null,
