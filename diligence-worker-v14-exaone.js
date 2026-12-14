@@ -1693,6 +1693,10 @@ export default {
     }
 
     searchResultLinks.forEach(function (r) { r.eid = nextEid(); });
+    // Register every web source in the evidence list the page reads, so source links and the source count are real.
+    searchResultLinks.forEach(function (r) {
+      evidenceIndexMap[r.eid] = { url: r.link, title: r.title || r.link, tier: r.tier || "" };
+    });
 
     if (searchResultLinks.length) {
       searchSummaryText = searchResultLinks.map(function (r) {
