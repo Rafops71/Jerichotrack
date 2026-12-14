@@ -975,11 +975,13 @@ async function callOpenAICompatible(url, key, model, prompt, maxTokens, temperat
 
 async function callCloudflareAI(env, prompt, maxTokens, temperature) {
   try {
-    const out = await env.AI.run(env.FORCE_ENGINE === "cf-gemma" ? CF_MODEL_GEMMA : CF_MODEL, {
+    const cfArgs = {
       messages: [{ role: "user", content: prompt }],
       max_tokens: maxTokens,
       temperature: temperature
-    });
+    };
+    if (env.CF_NO_THINK) cfArgs.chat_template_kwargs = { enable_thinking: false };
+    const out = await env.AI.run(env.FORCE_ENGINE === "cf-gemma" ? CF_MODEL_GEMMA : CF_MODEL, cfArgs);
     let text = null, finish = "stop";
     if (out && out.choices && out.choices[0]) {
       text = out.choices[0].message && out.choices[0].message.content;
@@ -991,7 +993,10 @@ async function callCloudflareAI(env, prompt, maxTokens, temperature) {
     } else if (out && typeof out.response === "string") {
       text = out.response;
     }
-    if (typeof text !== "string") return plainResponse(502, { error: "cloudflare_ai_unreadable" });
+    if (typeof text !== "string") {
+      let shape = ""; try { shape = JSON.stringify(out).slice(0, 500); } catch (e) {}
+      return plainResponse(502, { error: "cloudflare_ai_unreadable", shape: shape });
+    }
     return plainResponse(200, { choices: [{ message: { content: text }, finish_reason: finish }] });
   } catch (e) {
     return plainResponse(502, { error: "cloudflare_ai_failed", message: (e && e.message) || "failed" });
@@ -1034,6 +1039,59 @@ async function collectStream(resp) {
     return plainResponse(200, { choices: [{ message: { content: text }, finish_reason: finish }] });
   } catch (e) {
     return plainResponse(502, { error: "exaone_stream_failed", message: (e && e.message) || "stream failed" });
+  }
+}
+
+// Second-opinion check of a report. Run by Cloudflare's AI (a different AI from the one that wrote the report,
+// so the check is genuinely independent); EXAONE is only the fallback. The Cloudflare check is run twice at the
+// same time and the findings are combined, because a single run misses things now and then.
+async function auditOnce(resp) {
+  const data = await resp.json();
+  const choice = data.choices && data.choices[0];
+  const obj = parseJSONMaybe(cleanModelText(choice && choice.message && choice.message.content));
+  if (!(obj && Array.isArray(obj.unsupportedClaims))) return null;
+  // Drop flags whose own explanation concedes the claim is right (checker noise).
+  const concede = /correct (observation|reflection|statement)|is accurate|accurately (states|reflects|notes)|is a fair|is correctly (stated|noted)|correctly (states|notes|reflects|identifies)/i;
+  return obj.unsupportedClaims.filter(function (c) {
+    return c && typeof c === "object" && !concede.test(String(c.issue || "").slice(0, 400));
+  });
+}
+
+async function runAuditCall(env, auditPrompt, preferCf, cfOnly) {
+  auditPrompt += "\n\nIMPORTANT: list a claim ONLY if it is actually wrong, invented, or stated more strongly than the evidence allows. " +
+    "A claim the evidence supports, or that honestly says 'not checked' or 'unverified', must NOT be listed. If your explanation would say " +
+    "the claim is correct or accurate, leave it out. An empty list is a perfectly good answer.";
+  try {
+    let by = "", cfNote = "", lists = [];
+    if (preferCf && env.AI) {
+      const cfEnv = Object.assign({}, env, { FORCE_ENGINE: "cf-glm", CF_NO_THINK: true });
+      const runs = await Promise.all([callMistral(cfEnv, auditPrompt, 6000, 0.1), callMistral(cfEnv, auditPrompt, 6000, 0.3)]);
+      for (const r of runs) {
+        if (r.ok) { try { const l = await auditOnce(r); if (l) lists.push(l); } catch (e) {} }
+        else if (!cfNote) { try { cfNote = (await r.clone().text()).slice(0, 600); } catch (e) {} }
+      }
+      if (lists.length) by = "Cloudflare AI (GLM-4.7-Flash), " + lists.length + " pass" + (lists.length > 1 ? "es combined" : "");
+      if (!lists.length && cfOnly) return { performed: false, note: "cloudflare only (test)", detail: cfNote };
+    }
+    if (!lists.length) {
+      const resp = await callMistral(env, auditPrompt, 2000, 0.1);
+      if (!resp.ok) {
+        let why = ""; try { why = (await resp.clone().text()).slice(0, 700); } catch (e) {}
+        return { performed: false, note: "Verification pass could not be completed (status " + resp.status + ").", detail: why, cloudflareDetail: cfNote };
+      }
+      const l = await auditOnce(resp);
+      if (!l) return { performed: false, note: "Verification pass ran but returned an unreadable response." };
+      lists.push(l); by = "EXAONE";
+    }
+    // combine, removing near-duplicates (same place and same opening words of the claim)
+    const seen = new Set(), merged = [];
+    lists.forEach(function (l) { l.forEach(function (c) {
+      const key = String(c.location || "") + "|" + String(c.claim || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 50);
+      if (!seen.has(key)) { seen.add(key); merged.push(c); }
+    }); });
+    return { performed: true, unsupportedClaims: merged, checkedBy: by, fallbackReason: cfNote || undefined };
+  } catch (e) {
+    return { performed: false, note: "Verification pass failed to run: " + ((e && e.message) || "unknown error") };
   }
 }
 
@@ -1389,6 +1447,19 @@ export default {
 
     if (!env.EXAONE_API_KEY && !env.AI && !env.MISTRAL_API_KEY) {
       return json({ error: "Worker has no AI service set up - add EXAONE_API_KEY (Settings > Variables and Secrets) or an AI binding named AI" }, 500);
+    }
+
+    /* ---------------- MODE: audit (second-opinion check of a report already delivered) ---------------- */
+    if (body.mode === "audit") {
+      if (!env.DILIGENCE_CACHE || typeof body.auditId !== "string" || !/^[0-9a-f-]{36}$/.test(body.auditId)) {
+        return json({ selfCheck: { performed: false, note: "The check request was not valid." } });
+      }
+      const stored = await env.DILIGENCE_CACHE.get("audit:" + body.auditId);
+      if (!stored) return json({ selfCheck: { performed: false, note: "The check material has expired (it is kept for one hour). Run the search again." } });
+      const t0 = Date.now();
+      const sc = await runAuditCall(env, stored, true, body.cfOnly === true);
+      console.log("TIMING audit " + (Date.now() - t0) + "ms performed=" + sc.performed);
+      return json({ selfCheck: sc });
     }
 
     /* ---------------- MODE: documents ---------------- */
@@ -1870,23 +1941,15 @@ export default {
             "If you find no issues, return { \"unsupportedClaims\": [] }.";
 
           const __ta = Date.now();
-          const auditResp = await callMistral(env, auditPrompt, 2000, 0.1);
-          __tm.auditAiMs = Date.now() - __ta;
-
-          if (auditResp.ok) {
-            const auditData = await auditResp.json();
-            const auditChoice = auditData.choices && auditData.choices[0];
-            const auditText = cleanModelText(auditChoice && auditChoice.message && auditChoice.message.content);
-            const auditObj = parseJSONMaybe(auditText);
-
-            if (auditObj && Array.isArray(auditObj.unsupportedClaims)) {
-              reportObj.selfCheck = { performed: true, unsupportedClaims: auditObj.unsupportedClaims };
-            } else {
-              reportObj.selfCheck = { performed: false, note: "Verification pass ran but returned an unreadable response." };
-            }
+          if (body.deferAudit === true && env.DILIGENCE_CACHE) {
+            // Report goes out now; the page asks for the check separately (mode "audit").
+            const auditId = crypto.randomUUID();
+            await env.DILIGENCE_CACHE.put("audit:" + auditId, auditPrompt, { expirationTtl: 3600 });
+            reportObj.selfCheck = { performed: false, pending: true, auditId: auditId };
           } else {
-            reportObj.selfCheck = { performed: false, note: "Verification pass could not be completed (status " + auditResp.status + ")." };
+            reportObj.selfCheck = await runAuditCall(env, auditPrompt, false);
           }
+          __tm.auditAiMs = Date.now() - __ta;
         } catch (auditErr) {
           reportObj.selfCheck = { performed: false, note: "Verification pass failed to run: " + (auditErr && auditErr.message ? auditErr.message : "unknown error") };
         }

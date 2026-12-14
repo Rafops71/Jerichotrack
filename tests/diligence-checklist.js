@@ -20,5 +20,7 @@ module.exports = [
   { n: 5, group: 'Bank checks', text: 'An IBAN with one digit changed is reported as failing, and a correct one as valid, even with a SWIFT code on the same line' },
   { n: 6, group: 'History',     text: '"Clear all history" asks first, then empties the saved list' },
   { n: 7, group: 'Export',      text: 'If the browser blocks the PDF window, a clear message appears' },
-  { n: 8, group: 'History',     text: 'A history entry saved by an older version still opens' }
+  { n: 8, group: 'History',     text: 'A history entry saved by an older version still opens' },
+  { n: 9, group: 'Second check', text: 'The report shows first; the second AI\'s check says it is running, then fills in its findings, shown as plain text' },
+  { n: 10, group: 'Second check', text: 'If the second AI\'s check cannot be reached, the report stays and a plain note says so' }
 ];

@@ -161,3 +161,44 @@ test('@robot DilItem08_history_from_an_older_version_still_opens', async ({ page
   await expect(page.locator('#tab-summary')).toContainText('Old summary');
   expect(errors, 'opening an old save threw errors:\n' + errors.join('\n')).toEqual([]);
 });
+
+async function showPendingReport(page) {
+  await page.evaluate(() => {
+    const raw = normalizeReport({ score: 40, executiveSummary: 'A summary', company: {}, redFlags: [], people: [],
+      selfCheck: { performed: false, pending: true, auditId: '00000000-0000-4000-8000-000000000001' } });
+    WORKER_URL = 'https://example.invalid/worker';
+    currentResult = { company: 'Pending Co', country: 'France', date: new Date().toISOString(), raw };
+    renderResults(currentResult);
+    window.__result = currentResult;
+  });
+}
+
+test('@robot DilItem09_second_check_runs_after_report_and_fills_in', async ({ page }) => {
+  const errors = await open(page);
+  await showPendingReport(page);
+  await expect(page.locator('#selfCheckBox')).toContainText('second, different AI');
+  const TRAPTXT = '<img src=x onerror="window.__pwn=1">';
+  await page.evaluate((TRAPTXT) => {
+    window.__sent = null;
+    window.fetch = async (url, opts) => { window.__sent = JSON.parse(opts.body);
+      return { ok: true, json: async () => ({ selfCheck: { performed: true, checkedBy: 'test', unsupportedClaims: [{ location: 'x', claim: TRAPTXT, issue: 'No evidence for this' }] } }) }; };
+    return runAuditFollowUp(window.__result);
+  }, TRAPTXT);
+  const sent = await page.evaluate(() => window.__sent);
+  expect(sent.mode).toBe('audit');
+  expect(sent.auditId).toBe('00000000-0000-4000-8000-000000000001');
+  await expect(page.locator('#selfCheckBox')).toContainText('No evidence for this');
+  await expect(page.locator('#selfCheckBox')).not.toContainText('second, different AI');
+  expect(await page.evaluate(() => document.querySelectorAll('img[src="x"]').length), 'strange code became a page element').toBe(0);
+  expect(await page.evaluate(() => window.__pwn || 0)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('@robot DilItem10_second_check_unreachable_keeps_the_report', async ({ page }) => {
+  const errors = await open(page);
+  await showPendingReport(page);
+  await page.evaluate(() => { window.fetch = async () => { throw new Error('offline'); }; return runAuditFollowUp(window.__result); });
+  await expect(page.locator('#selfCheckBox')).toContainText('could not be reached');
+  await expect(page.locator('#tab-summary')).toContainText('A summary');
+  expect(errors).toEqual([]);
+});

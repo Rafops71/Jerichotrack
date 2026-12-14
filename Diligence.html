@@ -2246,6 +2246,7 @@ async function runResearch() {
     document.getElementById('runBtn').disabled = false;
     document.getElementById('runBtn').innerHTML = '⬡ &nbsp; Run Full Due Diligence';
   }
+  runAuditFollowUp(currentResult);
 }
 
 function renderProgressSteps(steps) {
@@ -2387,7 +2388,7 @@ async function callWorker(prompt, companyName, companyCountry, keyPerson, compan
   const response = await fetch(WORKER_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt, companyName, companyCountry, keyPerson, companyWebsite, docIdentifiers })
+    body: JSON.stringify({ prompt, companyName, companyCountry, keyPerson, companyWebsite, docIdentifiers, deferAudit: true })
   });
 
   if (!response.ok) {
@@ -2627,9 +2628,48 @@ function linkifyEvidence(text, evidenceIndex) {
   });
 }
 
+// The independent check runs after the report is already on screen. A second, different AI re-reads the
+// report against the same evidence (the Worker keeps the material for one hour).
+async function runAuditFollowUp(result) {
+  const raw = result && result.raw;
+  const sc = raw && raw.selfCheck;
+  if (!sc || !sc.pending || !sc.auditId || !WORKER_URL) return;
+  let out;
+  try {
+    const resp = await fetch(WORKER_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'audit', auditId: sc.auditId })
+    });
+    const data = await resp.json();
+    out = (data && data.selfCheck && typeof data.selfCheck === 'object') ? data.selfCheck : null;
+  } catch (e) { out = null; }
+  if (!out) out = { performed: false, note: 'The independent check could not be reached. The report above is unaffected.' };
+  if (Array.isArray(out.unsupportedClaims)) {
+    out.unsupportedClaims = out.unsupportedClaims.map(function (c) {
+      return { location: String((c && c.location) || ''), claim: String((c && c.claim) || ''), issue: String((c && c.issue) || '') };
+    });
+  }
+  raw.selfCheck = out;
+  try {
+    const h = researchHistory.find(function (x) { return x.company === result.company && x.country === result.country && x.date === result.date; });
+    if (h && h.raw) { h.raw.selfCheck = out; persistHistory(); }
+  } catch (e) { /* history is a convenience */ }
+  const box = document.getElementById('selfCheckBox');
+  if (box && currentResult === result) box.innerHTML = renderSelfCheckInner(raw);
+}
+
 function renderSelfCheck(r) {
+  return '<div id="selfCheckBox">' + renderSelfCheckInner(r) + '</div>';
+}
+
+function renderSelfCheckInner(r) {
   const sc = r.selfCheck;
   if (!sc) return '';
+  if (sc.pending) {
+    return `<div class="section-header" style="margin-top:28px;">Independent Findings Check</div>
+      <div class="prose" style="color:var(--gray);"><span class="spinner"></span> &nbsp; A second, different AI is re-reading this report against the evidence. The result appears here, usually within a minute.</div>`;
+  }
   if (!sc.performed) {
     return `<div class="section-header" style="margin-top:28px;">Independent Findings Check</div>
       <div class="prose" style="color:var(--gray);">${escapeHtml(sc.note || 'The automated verification pass did not complete for this run.')}</div>`;
@@ -2996,6 +3036,7 @@ function loadFromHistory(i) {
   document.getElementById('keyPerson').value = currentResult.keyPerson || '';
   document.getElementById('resultsPanel').classList.add('active');
   renderResults(currentResult);
+  runAuditFollowUp(currentResult);
 }
 
 async function rerunFromHistory(i) {
