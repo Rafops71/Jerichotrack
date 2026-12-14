@@ -253,3 +253,29 @@ test('@robot DilItem13_history_really_saves_and_survives_reload', async ({ page 
   expect(names).toContain('Persist Co');
   expect(errors).toEqual([]);
 });
+
+test('@robot DilItem14_language_switch_english_spanish', async ({ page }) => {
+  const errors = await open(page);
+  await expect(page.locator('#lang-toggle .lang-btn')).toHaveCount(2);
+  await expect(page.locator('.logo-sub')).toContainText('Check a company');
+  await page.locator('#lang-toggle .lang-btn', { hasText: 'ES' }).click();
+  await expect(page.locator('.logo-sub')).toContainText('Verifique una empresa');
+  await expect(page.locator('#runBtn')).toContainText('Ejecutar debida diligencia');
+  await expect(page.locator('label', { hasText: 'Nombre de la empresa' })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.logo-sub')).toContainText('Verifique una empresa');
+  await page.locator('.sector-tag').first().click();
+  const sectors = await page.evaluate(() => [...document.querySelectorAll('.sector-tag.selected')].map(e => e.getAttribute('data-value')));
+  expect(sectors).toEqual(['Mining & Metals']);
+  await page.evaluate(() => {
+    const raw = normalizeReport({ score: 70, executiveSummary: 'x', company: { registrationStatus: 'active', registrationConfidence: 'verified' }, redFlags: [], people: [] });
+    currentResult = { company: 'Co', country: 'Belgium', date: new Date().toISOString(), raw };
+    document.getElementById('resultsPanel').classList.add('active');
+    renderResults(currentResult);
+  });
+  await expect(page.locator('#scoreBanner')).toContainText('Poca preocupación');
+  await page.locator('#lang-toggle .lang-btn', { hasText: 'EN' }).click();
+  await expect(page.locator('.logo-sub')).toContainText('Check a company');
+  await expect(page.locator('#scoreBanner')).toContainText('Low concern');
+  expect(errors).toEqual([]);
+});

@@ -786,6 +786,10 @@ input, select, textarea { border-radius: 12px !important; font-size: 17px; }
 /* Waiting window: a pop-up over the page, page dimmed behind it */
 .progress-panel.active { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 92vw); max-height: 88vh; overflow: auto; z-index: 1000; border: 0; border-radius: 20px; padding: 28px 24px; margin: 0; box-shadow: 0 0 0 100vmax rgba(15,23,42,.6), 0 20px 60px rgba(0,0,0,.35); }
 .progress-title { font-size: 20px !important; letter-spacing: 0 !important; text-transform: none !important; }
+/* Language toggle (top right), same look as the Platform project's EN / ES buttons */
+.lang-toggle { display: inline-flex; gap: 2px; align-items: center; }
+.lang-btn { background: transparent; border: 1px solid #1e3a5f; color: #1e3a5f; font-size: 13px; font-weight: 700; letter-spacing: .5px; line-height: 1; padding: 8px 12px; border-radius: 10px; cursor: pointer; min-height: 36px; }
+.lang-btn-active { background: #1e3a5f; color: #fff; }
 </style>
 </head>
 <body>
@@ -795,11 +799,12 @@ input, select, textarea { border-radius: 12px !important; font-size: 17px; }
   <div class="header">
     <div class="logo-block">
       <div class="logo-name">Due Diligence</div>
-      <div class="logo-sub">Check a company before you deal with it</div>
+      <div class="logo-sub" data-i18n="hdr.sub">Check a company before you deal with it</div>
     </div>
     <div class="header-right">
-      <button class="nav-btn active" onclick="resetSearch()">New Research</button>
-      <button class="nav-btn" onclick="showView('history',this)">History</button>
+      <span id="lang-toggle" class="lang-toggle" role="group" aria-label="Language"></span>
+      <button class="nav-btn active" onclick="resetSearch()" data-i18n="nav.new">New Research</button>
+      <button class="nav-btn" onclick="showView('history',this)" data-i18n="nav.history">History</button>
     </div>
   </div>
 
@@ -807,58 +812,58 @@ input, select, textarea { border-radius: 12px !important; font-size: 17px; }
   <div class="view active" id="view-search">
 
     <div class="setup-banner" id="setupBanner">
-      <strong>⚠ One-time setup required:</strong> this tool needs a Worker URL to run research (the Worker handles all lookups — sanctions, registry, search, and reasoning — none of which require an API key from you). Enter it below once — it will be remembered on this device.
+      <span data-i18n-html="setup.text"><strong>⚠ One-time setup required:</strong> this tool needs a Worker URL to run research (the Worker handles all lookups — sanctions, registry, search, and reasoning — none of which require an API key from you). Enter it below once — it will be remembered on this device.</span>
       <div style="margin-top:10px;">
         <input type="text" id="workerUrlInput" placeholder="https://your-worker.workers.dev" style="width:100%;max-width:420px;">
-        <button class="small-btn" style="margin-left:8px;" onclick="saveWorkerUrl()">Save</button>
+        <button class="small-btn" style="margin-left:8px;" onclick="saveWorkerUrl()" data-i18n="setup.save">Save</button>
       </div>
     </div>
 
     <div class="search-panel">
-      <div class="panel-title">Company Intelligence Request</div>
+      <div class="panel-title" data-i18n="form.title">Company Intelligence Request</div>
 
       <div class="form-grid">
         <div class="form-group">
-          <label>Company Name *</label>
-          <input type="text" id="companyName" placeholder="Company Name Ltd." autocomplete="off">
+          <label data-i18n="form.company">Company Name *</label>
+          <input type="text" id="companyName" placeholder="Company Name Ltd." data-i18n-placeholder="ph.company" autocomplete="off">
         </div>
         <div class="form-group">
-          <label>Country of Registration *</label>
-          <input type="text" id="companyCountry" placeholder="Start typing a country..." oninput="checkManualRegistryLink(); showCountrySuggestions(this.value)" onfocus="showCountrySuggestions(this.value)" autocomplete="off">
+          <label data-i18n="form.country">Country of Registration *</label>
+          <input type="text" id="companyCountry" placeholder="Start typing a country..." data-i18n-placeholder="ph.country" oninput="checkManualRegistryLink(); showCountrySuggestions(this.value)" onfocus="showCountrySuggestions(this.value)" autocomplete="off">
           <div id="countrySuggestionBox" class="loc-results" style="display:none;"></div>
           <div id="manualRegistryButtonBox" style="margin-top:8px;display:none;"></div>
         </div>
         <div class="form-group">
-          <label>Website URL (optional)</label>
+          <label data-i18n="form.website">Website URL (optional)</label>
           <input type="text" id="companyWebsite" placeholder="https://www.example.com" autocomplete="off">
         </div>
         <div class="form-group">
-          <label>Key Person Name (optional)</label>
-          <input type="text" id="keyPerson" placeholder="Full Name" autocomplete="off">
+          <label data-i18n="form.person">Key Person Name (optional)</label>
+          <input type="text" id="keyPerson" placeholder="Full Name" data-i18n-placeholder="ph.person" autocomplete="off">
         </div>
         <div class="form-group full">
-          <label>Industry / Sector (optional)</label>
+          <label data-i18n="form.sector">Industry / Sector (optional)</label>
           <div class="sector-grid" id="sectorGrid">
-            <div class="sector-tag" onclick="toggleSector(this)">Mining & Metals</div>
-            <div class="sector-tag" onclick="toggleSector(this)">Energy / Fuels</div>
-            <div class="sector-tag" onclick="toggleSector(this)">Oil & Gas</div>
-            <div class="sector-tag" onclick="toggleSector(this)">Manufacturing</div>
-            <div class="sector-tag" onclick="toggleSector(this)">Logistics / Shipping</div>
-            <div class="sector-tag" onclick="toggleSector(this)">Finance / Banking</div>
-            <div class="sector-tag" onclick="toggleSector(this)">Trading / Brokerage</div>
-            <div class="sector-tag" onclick="toggleSector(this)">Technology</div>
-            <div class="sector-tag" onclick="toggleSector(this)">Professional Services</div>
-            <div class="sector-tag" onclick="toggleSector(this)">Other</div>
+            <div class="sector-tag" data-value="Mining & Metals" data-i18n="sector.0" onclick="toggleSector(this)">Mining & Metals</div>
+            <div class="sector-tag" data-value="Energy / Fuels" data-i18n="sector.1" onclick="toggleSector(this)">Energy / Fuels</div>
+            <div class="sector-tag" data-value="Oil & Gas" data-i18n="sector.2" onclick="toggleSector(this)">Oil & Gas</div>
+            <div class="sector-tag" data-value="Manufacturing" data-i18n="sector.3" onclick="toggleSector(this)">Manufacturing</div>
+            <div class="sector-tag" data-value="Logistics / Shipping" data-i18n="sector.4" onclick="toggleSector(this)">Logistics / Shipping</div>
+            <div class="sector-tag" data-value="Finance / Banking" data-i18n="sector.5" onclick="toggleSector(this)">Finance / Banking</div>
+            <div class="sector-tag" data-value="Trading / Brokerage" data-i18n="sector.6" onclick="toggleSector(this)">Trading / Brokerage</div>
+            <div class="sector-tag" data-value="Technology" data-i18n="sector.7" onclick="toggleSector(this)">Technology</div>
+            <div class="sector-tag" data-value="Professional Services" data-i18n="sector.8" onclick="toggleSector(this)">Professional Services</div>
+            <div class="sector-tag" data-value="Other" data-i18n="sector.9" onclick="toggleSector(this)">Other</div>
           </div>
-          <button type="button" class="small-btn" onclick="window.open('https://www.responsiblemineralsinitiative.org/facilities-lists/public-list/','_blank','noopener,noreferrer')" style="width:100%;margin-top:10px;">🔗 Check RMI Public List — smelter/refiner responsible-sourcing status (free, covers cobalt, copper, lithium and other minerals)</button>
+          <button type="button" class="small-btn" onclick="window.open('https://www.responsiblemineralsinitiative.org/facilities-lists/public-list/','_blank','noopener,noreferrer')" style="width:100%;margin-top:10px;" data-i18n="form.rmi">🔗 Check RMI Public List — smelter/refiner responsible-sourcing status (free, covers cobalt, copper, lithium and other minerals)</button>
         </div>
         <div class="form-group full">
-          <label>Supporting Documents (optional)</label>
+          <label data-i18n="form.docs">Supporting Documents (optional)</label>
           <div class="doc-attach-row">
-            <button type="button" class="small-btn" onclick="openDocPicker()">+ Attach a document</button>
-            <span class="doc-chip">PDF, JPG or PNG · max 10 MB · first 10 pages</span>
+            <button type="button" class="small-btn" onclick="openDocPicker()" data-i18n="form.attach">+ Attach a document</button>
+            <span class="doc-chip" data-i18n="form.attachChip">PDF, JPG or PNG · max 10 MB · first 10 pages</span>
           </div>
-          <div class="doc-note">
+          <div class="doc-note" data-i18n-html="form.docnote">
             Attach KYC forms, client information sheets, licences, certificates or assay reports. Text is read
             here on your device — the files themselves are never uploaded anywhere, and scans and photos go
             through OCR in your browser. The first run downloads the OCR engine, which takes a moment.
@@ -869,12 +874,12 @@ input, select, textarea { border-radius: 12px !important; font-size: 17px; }
           <div id="docList"></div>
         </div>
         <div class="form-group full">
-          <label>Additional Notes (optional)</label>
-          <textarea id="extraNotes" placeholder="Any specific concerns, deal context, or focus areas..." autocomplete="off"></textarea>
+          <label data-i18n="form.notes">Additional Notes (optional)</label>
+          <textarea id="extraNotes" placeholder="Any specific concerns, deal context, or focus areas..." data-i18n-placeholder="ph.notes" autocomplete="off"></textarea>
         </div>
       </div>
 
-      <button class="run-btn" id="runBtn" onclick="runResearch()">
+      <button class="run-btn" id="runBtn" data-i18n-html="run.btn" onclick="runResearch()">
         ⬡ &nbsp; Run Full Due Diligence
       </button>
     </div>
@@ -882,12 +887,12 @@ input, select, textarea { border-radius: 12px !important; font-size: 17px; }
     <!-- Progress -->
     <div class="progress-panel" id="progressPanel">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
-        <div class="progress-title" style="margin-bottom:0;">Checking the company</div>
+        <div class="progress-title" style="margin-bottom:0;" data-i18n="wait.title">Checking the company</div>
         <div style="font-size:14px;font-weight:600;color:#1c1c1e;letter-spacing:0;background:#ffffff;padding:6px 12px;border-radius:12px;border:1px solid #cbd5e1;" id="runTimer"></div>
       </div>
       <div class="progress-bar-wrap"><div class="progress-bar" id="progressBar"></div></div>
       <div class="progress-steps" id="progressSteps"></div>
-      <div style="margin-top:16px;font-size:13px;color:#8a8a8e;">Usually 2 to 4 minutes. Writing the report is the slow part. The bar slows down near the end rather than pretending to be finished. No need to refresh or resubmit.</div>
+      <div style="margin-top:16px;font-size:13px;color:#8a8a8e;" data-i18n="wait.note">Usually 2 to 4 minutes. Writing the report is the slow part. The bar slows down near the end rather than pretending to be finished. No need to refresh or resubmit.</div>
     </div>
 
     <!-- Results -->
@@ -895,13 +900,13 @@ input, select, textarea { border-radius: 12px !important; font-size: 17px; }
       <div id="scoreBanner"></div>
 
       <div class="result-tabs">
-        <button class="result-tab active" onclick="showTab('summary',this)">Summary</button>
-        <button class="result-tab" onclick="showTab('redflags',this)">Red Flags</button>
-        <button class="result-tab" onclick="showTab('company',this)">Company</button>
-        <button class="result-tab" onclick="showTab('people',this)">People</button>
-        <button class="result-tab" onclick="showTab('business',this)">Business & Operations</button>
-        <button class="result-tab" onclick="showTab('documents',this)">Documents</button>
-        <button class="result-tab" onclick="showTab('raw',this)">Research Records</button>
+        <button class="result-tab active" onclick="showTab('summary',this)" data-i18n="tab.summary">Summary</button>
+        <button class="result-tab" onclick="showTab('redflags',this)" data-i18n="tab.flags">Red Flags</button>
+        <button class="result-tab" onclick="showTab('company',this)" data-i18n="tab.company">Company</button>
+        <button class="result-tab" onclick="showTab('people',this)" data-i18n="tab.people">People</button>
+        <button class="result-tab" onclick="showTab('business',this)" data-i18n="tab.business">Business & Operations</button>
+        <button class="result-tab" onclick="showTab('documents',this)" data-i18n="tab.documents">Documents</button>
+        <button class="result-tab" onclick="showTab('raw',this)" data-i18n="tab.raw">Research Records</button>
       </div>
 
       <div class="result-content">
@@ -915,9 +920,9 @@ input, select, textarea { border-radius: 12px !important; font-size: 17px; }
       </div>
 
       <div class="action-row">
-        <button class="action-btn primary" onclick="exportPDF()">⬡ Export PDF Report</button>
-        <button class="action-btn" onclick="saveToHistory()">↓ Save to History</button>
-        <button class="action-btn" onclick="resetSearch()">↺ New Search</button>
+        <button class="action-btn primary" onclick="exportPDF()" data-i18n="act.pdf">⬡ Export PDF Report</button>
+        <button class="action-btn" onclick="saveToHistory()" data-i18n="act.save">↓ Save to History</button>
+        <button class="action-btn" onclick="resetSearch()" data-i18n="act.new">↺ New Search</button>
       </div>
     </div>
   </div>
@@ -925,9 +930,9 @@ input, select, textarea { border-radius: 12px !important; font-size: 17px; }
   <!-- HISTORY VIEW -->
   <div class="view" id="view-history">
     <div class="search-panel" style="margin-bottom:24px;">
-      <div class="panel-title">Research History</div>
-      <div class="prose" style="font-size:12px;color:var(--gray);margin-bottom:14px;">History is saved only in this browser on this device, and it is not encrypted. Anyone who can open this browser can read it. On a shared computer, clear it when you finish.
-        <button class="small-btn" onclick="clearAllHistory()" style="margin-left:8px;border-color:var(--red);color:var(--red);">Clear all history</button></div>
+      <div class="panel-title" data-i18n="hist.title">Research History</div>
+      <div class="prose" style="font-size:12px;color:var(--gray);margin-bottom:14px;"><span data-i18n-html="hist.note">History is saved only in this browser on this device, and it is not encrypted. Anyone who can open this browser can read it. On a shared computer, clear it when you finish.</span>
+        <button class="small-btn" onclick="clearAllHistory()" style="margin-left:8px;border-color:var(--red);color:var(--red);" data-i18n="hist.clear">Clear all history</button></div>
       <div id="historyList"></div>
     </div>
   </div>
@@ -938,6 +943,57 @@ input, select, textarea { border-radius: 12px !important; font-size: 17px; }
 <input type="file" id="docFileInput" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" style="display:none;" onchange="onDocFilesChosen(this)">
 
 <script>
+// ── Language: English / Spanish (same method as the Platform project: a word list,
+//    t(key), data-i18n attributes, the choice remembered in the browser) ─────────
+const I18N_STORAGE_KEY = 'jdd_language';
+const I18N_LANGUAGES = ['en', 'es'];
+const STRINGS = {"en": {"hdr.sub": "Check a company before you deal with it", "nav.new": "New Research", "nav.history": "History", "form.title": "Company Intelligence Request", "form.company": "Company Name *", "form.country": "Country of Registration *", "form.website": "Website URL (optional)", "form.person": "Key Person Name (optional)", "form.sector": "Industry / Sector (optional)", "form.docs": "Supporting Documents (optional)", "form.notes": "Additional Notes (optional)", "form.attach": "+ Attach a document", "form.attachChip": "PDF, JPG or PNG · max 10 MB · first 10 pages", "setup.save": "Save", "ph.company": "Company Name Ltd.", "ph.country": "Start typing a country...", "ph.person": "Full Name", "ph.notes": "Any specific concerns, deal context, or focus areas...", "sector.0": "Mining & Metals", "sector.1": "Energy / Fuels", "sector.2": "Oil & Gas", "sector.3": "Manufacturing", "sector.4": "Logistics / Shipping", "sector.5": "Finance / Banking", "sector.6": "Trading / Brokerage", "sector.7": "Technology", "sector.8": "Professional Services", "sector.9": "Other", "form.rmi": "🔗 Check RMI Public List — smelter/refiner responsible-sourcing status (free, covers cobalt, copper, lithium and other minerals)", "tab.summary": "Summary", "tab.flags": "Red Flags", "tab.company": "Company", "tab.people": "People", "tab.business": "Business & Operations", "tab.documents": "Documents", "tab.raw": "Research Records", "act.pdf": "⬡ Export PDF Report", "act.save": "↓ Save to History", "act.new": "↺ New Search", "hist.title": "Research History", "hist.clear": "Clear all history", "wait.title": "Checking the company", "run.btn": "⬡ &nbsp; Run Full Due Diligence", "wait.note": "Usually 2 to 4 minutes. Writing the report is the slow part. The bar slows down near the end rather than pretending to be finished. No need to refresh or resubmit.", "setup.text": "<strong>⚠ One-time setup required:</strong> this tool needs a Worker URL to run research (the Worker handles all lookups — sanctions, registry, search, and reasoning — none of which require an API key from you). Enter it below once — it will be remembered on this device.", "form.docnote": "\n            Attach KYC forms, client information sheets, licences, certificates or assay reports. Text is read\n            here on your device — the files themselves are never uploaded anywhere, and scans and photos go\n            through OCR in your browser. The first run downloads the OCR engine, which takes a moment.\n            <strong>This tool cannot tell you whether a document is genuine.</strong> It compares what the\n            document says against what the report finds elsewhere, and flags specific things worth checking\n            on the original.\n          ", "hist.note": "History is saved only in this browser on this device, and it is not encrypted. Anyone who can open this browser can read it. On a shared computer, clear it when you finish.", "x:Could not verify this company.": "Could not verify this company.", "x:Cannot tell yet.": "Cannot tell yet.", "x:Nothing serious found.": "Nothing serious found.", "x:Proceed with care.": "Proceed with care.", "x:Be careful. Serious concerns.": "Be careful. Serious concerns.", "x:NO SCORE — RISK NOT DETERMINED": "NO SCORE — RISK NOT DETERMINED", "x:INSUFFICIENT EVIDENCE — RISK NOT DETERMINED": "INSUFFICIENT EVIDENCE — RISK NOT DETERMINED", "x:LOW RISK": "LOW RISK", "x:MODERATE RISK": "MODERATE RISK", "x:HIGH RISK": "HIGH RISK", "x:SCORE LOWERED: NOT VERIFIED": "SCORE LOWERED: NOT VERIFIED", "x:Walk away": "Walk away", "x:Low concern": "Low concern", "x:What you need to know": "What you need to know", "x:Why this score": "Why this score", "x:HIGH SEVERITY FLAGS": "HIGH SEVERITY FLAGS", "x:MEDIUM SEVERITY FLAGS": "MEDIUM SEVERITY FLAGS", "x:LOW SEVERITY FLAGS": "LOW SEVERITY FLAGS", "x:No significant red flags identified.": "No significant red flags identified.", "x:Claim vs. Independent Findings — Conflicts": "Claim vs. Independent Findings — Conflicts", "x:Independent Findings Check": "Independent Findings Check", "x:A second, different AI is re-reading this report against the evidence. The result appears here, usually within a minute.": "A second, different AI is re-reading this report against the evidence. The result appears here, usually within a minute.", "x:The automated verification pass did not complete for this run.": "The automated verification pass did not complete for this run.", "x:No unsupported claims flagged.": "No unsupported claims flagged.", "x:POSSIBLY UNSUPPORTED CLAIMS": "POSSIBLY UNSUPPORTED CLAIMS", "x:A second, independent AI pass checked the report above against the same evidence, looking only for claims that aren't actually backed by it. This is a cross-check, not a guarantee - always use your own judgment.": "A second, independent AI pass checked the report above against the same evidence, looking only for claims that aren't actually backed by it. This is a cross-check, not a guarantee - always use your own judgment.", "x:Searching...": "Searching...", "x:Reviewing documents...": "Reviewing documents...", "x:Request prepared and sent": "Request prepared and sent", "x:Research and verification running on the server (the checks are not shown one by one)": "Research and verification running on the server (the checks are not shown one by one)", "x:Preparing your report": "Preparing your report", "x:Started": "Started", "x:Registration & Legal": "Registration & Legal", "x:Compliance & Risk": "Compliance & Risk", "x:Additional Findings": "Additional Findings", "x:Business Activities": "Business Activities", "x:Data Sources & Registries": "Data Sources & Registries", "x:Board Members & Key Individuals": "Board Members & Key Individuals", "x:Complete Research Records": "Complete Research Records", "x:Not found": "Not found", "x:Source:": "Source:", "x:No individuals identified.": "No individuals identified.", "x:Registration Status": "Registration Status", "x:Incorporation Date": "Incorporation Date", "x:Legal Form": "Legal Form", "x:Years in Operation": "Years in Operation", "x:Registered Address": "Registered Address", "x:Address Type": "Address Type", "x:Sanctions Status": "Sanctions Status", "x:Blacklist / Debarment": "Blacklist / Debarment", "x:Litigation": "Litigation", "x:Financial Status": "Financial Status", "x:Trade History": "Trade History", "x:Claimed Activities": "Claimed Activities", "x:Verified Activities": "Verified Activities", "x:Licences & Permits": "Licences & Permits", "x:Trade & Supply Chain": "Trade & Supply Chain", "x:Trade Data Sources": "Trade Data Sources", "x:Registries Searched": "Registries Searched", "x:Sanctions": "Sanctions", "x:PEP": "PEP", "x:Court Records": "Court Records", "x:Bankruptcy": "Bankruptcy", "x:Fraud Registry": "Fraud Registry", "x:Adverse Media": "Adverse Media", "x:Verified": "Verified", "x:Probable": "Probable", "x:Unverified": "Unverified", "x:Not Found": "Not Found", "x:Not Checked": "Not Checked", "x:Check Failed": "Check Failed", "x:Could not save to history (the browser storage may be full). Use Clear all history or Delete to make room.": "Could not save to history (the browser storage may be full). Use Clear all history or Delete to make room.", "x:Please enter a Worker URL.": "Please enter a Worker URL.", "x:The address must start with https:// so your data travels encrypted.": "The address must start with https:// so your data travels encrypted.", "x:Please enter and save your Worker URL first (see the banner at the top of the page).": "Please enter and save your Worker URL first (see the banner at the top of the page).", "x:Please enter at least a company name and country.": "Please enter at least a company name and country.", "x:Saved to history.": "Saved to history.", "x:History is already empty.": "History is already empty.", "x.fewsrc": "Only {n} source(s) found. The number above is the AI's guess and should not be relied on.", "x.unv": "{country}'s company register could not be searched by this tool, so this company was not verified. The score is lowered for that reason. It is a gap in checking, not a finding against the company. To firm it up, search again with a company number, VAT number or website.", "x.thiscountry": "This country", "x.sanc.built": " (list copy dated {d})", "x.sanc.poss.h": "Possible name match", "x.sanc.poss.b": "A name on an official sanctions list looks similar{built}. This is name similarity only and does not prove it is the same party. Check the official lists before dealing.", "x.sanc.no.h": "No name match", "x.sanc.no.b": "The name was compared with the US, UN, UK and EU sanctions lists{built}. This is not a clearance: spelling variants can be missed, so a human check is still needed.", "x.sanc.na.h": "Not checked", "x.sanc.na.b": "Automatic sanctions screening could not be done. Use the official links.", "x.sanc.title": "Did they appear on a sanctions list?", "lang.switch": "Language", "lang.name.en": "English", "lang.name.es": "Spanish"}, "es": {"hdr.sub": "Verifique una empresa antes de hacer negocios con ella", "nav.new": "Nueva búsqueda", "nav.history": "Historial", "form.title": "Solicitud de inteligencia empresarial", "form.company": "Nombre de la empresa *", "form.country": "País de registro *", "form.website": "Sitio web (opcional)", "form.person": "Nombre de persona clave (opcional)", "form.sector": "Industria / sector (opcional)", "form.docs": "Documentos de respaldo (opcional)", "form.notes": "Notas adicionales (opcional)", "form.attach": "+ Adjuntar un documento", "form.attachChip": "PDF, JPG o PNG · máx. 10 MB · primeras 10 páginas", "setup.save": "Guardar", "ph.company": "Nombre de la Empresa S.A.", "ph.country": "Empiece a escribir un país...", "ph.person": "Nombre completo", "ph.notes": "Preocupaciones específicas, contexto de la operación o puntos a revisar...", "sector.0": "Minería y metales", "sector.1": "Energía / combustibles", "sector.2": "Petróleo y gas", "sector.3": "Manufactura", "sector.4": "Logística / transporte marítimo", "sector.5": "Finanzas / banca", "sector.6": "Comercio / intermediación", "sector.7": "Tecnología", "sector.8": "Servicios profesionales", "sector.9": "Otro", "form.rmi": "🔗 Consultar la lista pública de RMI: abastecimiento responsable de fundiciones y refinerías (gratis; cobalto, cobre, litio y otros minerales)", "tab.summary": "Resumen", "tab.flags": "Alertas", "tab.company": "Empresa", "tab.people": "Personas", "tab.business": "Negocio y operaciones", "tab.documents": "Documentos", "tab.raw": "Registros de investigación", "act.pdf": "⬡ Exportar informe en PDF", "act.save": "↓ Guardar en el historial", "act.new": "↺ Nueva búsqueda", "hist.title": "Historial de búsquedas", "hist.clear": "Borrar todo el historial", "wait.title": "Verificando la empresa", "run.btn": "⬡ &nbsp; Ejecutar debida diligencia completa", "wait.note": "Normalmente tarda de 2 a 4 minutos. Redactar el informe es la parte lenta. La barra se frena cerca del final en lugar de fingir que ha terminado. No hace falta actualizar ni volver a enviar.", "setup.text": "<strong>⚠ Configuración inicial necesaria:</strong> esta herramienta necesita la dirección de un Worker para hacer la investigación (el Worker realiza todas las consultas: sanciones, registros, búsqueda y análisis, y ninguna requiere una clave API de su parte). Introdúzcala una sola vez; se recordará en este dispositivo.", "form.docnote": "Adjunte formularios KYC, fichas de clientes, licencias, certificados o informes de ensayo. El texto se lee aquí, en su dispositivo: los archivos nunca se suben a ningún sitio, y los escaneos y fotos pasan por OCR en su navegador. La primera vez se descarga el motor de OCR, lo que tarda un momento. <strong>Esta herramienta no puede decirle si un documento es auténtico.</strong> Compara lo que dice el documento con lo que encuentra el informe en otras fuentes y señala puntos concretos que conviene comprobar en el original.", "hist.note": "El historial se guarda solo en este navegador y en este dispositivo, y no está cifrado. Cualquiera que pueda abrir este navegador puede leerlo. En un equipo compartido, bórrelo al terminar.", "x:Could not verify this company.": "No se pudo verificar esta empresa.", "x:Cannot tell yet.": "Todavía no se puede saber.", "x:Nothing serious found.": "No se encontró nada grave.", "x:Proceed with care.": "Proceda con cautela.", "x:Be careful. Serious concerns.": "Cuidado. Hay motivos de preocupación graves.", "x:NO SCORE — RISK NOT DETERMINED": "SIN PUNTUACIÓN — RIESGO NO DETERMINADO", "x:INSUFFICIENT EVIDENCE — RISK NOT DETERMINED": "EVIDENCIA INSUFICIENTE — RIESGO NO DETERMINADO", "x:LOW RISK": "RIESGO BAJO", "x:MODERATE RISK": "RIESGO MODERADO", "x:HIGH RISK": "RIESGO ALTO", "x:SCORE LOWERED: NOT VERIFIED": "PUNTUACIÓN REDUCIDA: NO VERIFICADA", "x:Walk away": "Evitar", "x:Low concern": "Poca preocupación", "x:What you need to know": "Lo que necesita saber", "x:Why this score": "Por qué esta puntuación", "x:HIGH SEVERITY FLAGS": "ALERTAS DE GRAVEDAD ALTA", "x:MEDIUM SEVERITY FLAGS": "ALERTAS DE GRAVEDAD MEDIA", "x:LOW SEVERITY FLAGS": "ALERTAS DE GRAVEDAD BAJA", "x:No significant red flags identified.": "No se identificaron alertas importantes.", "x:Claim vs. Independent Findings — Conflicts": "Lo declarado frente a hallazgos independientes: conflictos", "x:Independent Findings Check": "Verificación independiente de los hallazgos", "x:A second, different AI is re-reading this report against the evidence. The result appears here, usually within a minute.": "Una segunda IA, distinta, está releyendo este informe y comparándolo con la evidencia. El resultado aparece aquí, normalmente en menos de un minuto.", "x:The automated verification pass did not complete for this run.": "La verificación automática no se completó en esta ocasión.", "x:No unsupported claims flagged.": "No se señaló ninguna afirmación sin respaldo.", "x:POSSIBLY UNSUPPORTED CLAIMS": "AFIRMACIONES POSIBLEMENTE SIN RESPALDO", "x:A second, independent AI pass checked the report above against the same evidence, looking only for claims that aren't actually backed by it. This is a cross-check, not a guarantee - always use your own judgment.": "Una segunda pasada de IA independiente comparó el informe anterior con la misma evidencia, buscando solo afirmaciones que la evidencia no respalda realmente. Es una comprobación cruzada, no una garantía: use siempre su propio criterio.", "x:Searching...": "Buscando...", "x:Reviewing documents...": "Revisando documentos...", "x:Request prepared and sent": "Solicitud preparada y enviada", "x:Research and verification running on the server (the checks are not shown one by one)": "Investigación y verificación en curso en el servidor (las comprobaciones no se muestran una por una)", "x:Preparing your report": "Preparando su informe", "x:Started": "Inicio", "x:Registration & Legal": "Registro y situación legal", "x:Compliance & Risk": "Cumplimiento y riesgo", "x:Additional Findings": "Hallazgos adicionales", "x:Business Activities": "Actividades comerciales", "x:Data Sources & Registries": "Fuentes de datos y registros", "x:Board Members & Key Individuals": "Directivos y personas clave", "x:Complete Research Records": "Registros completos de la investigación", "x:Not found": "No encontrado", "x:Source:": "Fuente:", "x:No individuals identified.": "No se identificaron personas.", "x:Registration Status": "Estado del registro", "x:Incorporation Date": "Fecha de constitución", "x:Legal Form": "Forma jurídica", "x:Years in Operation": "Años de actividad", "x:Registered Address": "Domicilio social", "x:Address Type": "Tipo de domicilio", "x:Sanctions Status": "Estado de sanciones", "x:Blacklist / Debarment": "Lista negra / inhabilitación", "x:Litigation": "Litigios", "x:Financial Status": "Situación financiera", "x:Trade History": "Historial comercial", "x:Claimed Activities": "Actividades declaradas", "x:Verified Activities": "Actividades verificadas", "x:Licences & Permits": "Licencias y permisos", "x:Trade & Supply Chain": "Comercio y cadena de suministro", "x:Trade Data Sources": "Fuentes de datos comerciales", "x:Registries Searched": "Registros consultados", "x:Sanctions": "Sanciones", "x:PEP": "PEP", "x:Court Records": "Registros judiciales", "x:Bankruptcy": "Quiebra", "x:Fraud Registry": "Registro de fraude", "x:Adverse Media": "Prensa adversa", "x:Verified": "Verificado", "x:Probable": "Probable", "x:Unverified": "No verificado", "x:Not Found": "No encontrado", "x:Not Checked": "No comprobado", "x:Check Failed": "Comprobación fallida", "x:Could not save to history (the browser storage may be full). Use Clear all history or Delete to make room.": "No se pudo guardar en el historial (puede que el almacenamiento del navegador esté lleno). Use «Borrar todo el historial» o «Eliminar» para liberar espacio.", "x:Please enter a Worker URL.": "Introduzca la dirección del Worker.", "x:The address must start with https:// so your data travels encrypted.": "La dirección debe empezar por https:// para que sus datos viajen cifrados.", "x:Please enter and save your Worker URL first (see the banner at the top of the page).": "Primero introduzca y guarde la dirección del Worker (vea el aviso en la parte superior de la página).", "x:Please enter at least a company name and country.": "Introduzca al menos el nombre de la empresa y el país.", "x:Saved to history.": "Guardado en el historial.", "x:History is already empty.": "El historial ya está vacío.", "x.fewsrc": "Solo se encontraron {n} fuente(s). El número de arriba es una estimación de la IA y no debe tomarse como fiable.", "x.unv": "No fue posible consultar el registro mercantil de {country} con esta herramienta, por lo que esta empresa no se verificó. La puntuación se reduce por ese motivo. Es una laguna en la comprobación, no un hallazgo en contra de la empresa. Para reforzarla, vuelva a buscar con un número de empresa, un número de IVA o un sitio web.", "x.thiscountry": "Este país", "x.sanc.built": " (copia de las listas con fecha {d})", "x.sanc.poss.h": "Posible coincidencia de nombre", "x.sanc.poss.b": "Un nombre de una lista oficial de sanciones es parecido{built}. Es solo una similitud de nombre y no prueba que se trate de la misma parte. Compruebe las listas oficiales antes de hacer negocios.", "x.sanc.no.h": "Sin coincidencia de nombre", "x.sanc.no.b": "El nombre se comparó con las listas de sanciones de EE. UU., la ONU, el Reino Unido y la UE{built}. Esto no es una autorización: pueden pasarse por alto variantes de escritura, por lo que sigue siendo necesaria una comprobación humana.", "x.sanc.na.h": "No comprobado", "x.sanc.na.b": "No se pudo realizar el cribado automático de sanciones. Use los enlaces oficiales.", "x.sanc.title": "¿Aparecen en alguna lista de sanciones?", "lang.switch": "Idioma", "lang.name.en": "Inglés", "lang.name.es": "Español"}};
+function currentLang() {
+  try { const v = localStorage.getItem(I18N_STORAGE_KEY); if (v && I18N_LANGUAGES.indexOf(v) >= 0) return v; } catch (e) {}
+  return 'en';
+}
+function t(key, vars) {
+  const lang = currentLang();
+  let out = (STRINGS[lang] && STRINGS[lang][key] != null) ? STRINGS[lang][key] : (STRINGS.en[key] != null ? STRINGS.en[key] : key);
+  if (vars) Object.keys(vars).forEach(function (n) { out = out.split('{' + n + '}').join(String(vars[n])); });
+  return out;
+}
+// English phrase -> the current language; an unknown phrase stays as written (English).
+function tx(en) { const lang = currentLang(); const v = STRINGS[lang] && STRINGS[lang]['x:' + en]; return v != null ? v : en; }
+function applyTranslations() {
+  document.querySelectorAll('[data-i18n]').forEach(function (el) { el.textContent = t(el.getAttribute('data-i18n')); });
+  document.querySelectorAll('[data-i18n-html]').forEach(function (el) { el.innerHTML = t(el.getAttribute('data-i18n-html')); });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) { el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder'))); });
+  document.documentElement.lang = currentLang();
+}
+function setLang(lang) {
+  if (I18N_LANGUAGES.indexOf(lang) < 0) return;
+  try { localStorage.setItem(I18N_STORAGE_KEY, lang); } catch (e) {}
+  applyTranslations();
+  renderLanguageToggle();
+  const runBtn = document.getElementById('runBtn');
+  if (runBtn && runBtn.disabled === false) runBtn.innerHTML = t('run.btn');
+  try {
+    if (currentResult && document.getElementById('resultsPanel').classList.contains('active')) renderResults(currentResult);
+    if (document.getElementById('view-history').classList.contains('active')) renderHistory();
+  } catch (e) { console.error(e); }
+}
+function renderLanguageToggle() {
+  const host = document.getElementById('lang-toggle');
+  if (!host) return;
+  host.innerHTML = '';
+  I18N_LANGUAGES.forEach(function (lang) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'lang-btn' + (lang === currentLang() ? ' lang-btn-active' : '');
+    b.textContent = lang.toUpperCase();
+    b.title = t('lang.name.' + lang);
+    b.setAttribute('aria-pressed', String(lang === currentLang()));
+    b.addEventListener('click', function () { if (lang !== currentLang()) setLang(lang); });
+    host.appendChild(b);
+  });
+}
+
 // ── State ──────────────────────────────────────────────────────────────
 let currentResult = null;
 let researchHistory = [];
@@ -945,7 +1001,7 @@ try { const h = JSON.parse(localStorage.getItem('jdd_history') || '[]'); researc
 catch (e) { researchHistory = []; }   // damaged saved history must never stop the page loading
 function persistHistory() {
   try { localStorage.setItem('jdd_history', JSON.stringify(researchHistory)); return true; }
-  catch (e) { alert('Could not save to history (the browser storage may be full). Use Clear all history or Delete to make room.'); return false; }
+  catch (e) { alert(tx("Could not save to history (the browser storage may be full). Use Clear all history or Delete to make room.")); return false; }
 }
 let WORKER_URL = localStorage.getItem('jdd_worker_url') || '';
 
@@ -962,8 +1018,8 @@ function initSetupBanner() {
 }
 function saveWorkerUrl() {
   const val = document.getElementById('workerUrlInput').value.trim().replace(/\/$/, '');
-  if (!val) { alert('Please enter a Worker URL.'); return; }
-  if (!/^https:\/\//i.test(val)) { alert('The address must start with https:// so your data travels encrypted.'); return; }
+  if (!val) { alert(tx("Please enter a Worker URL.")); return; }
+  if (!/^https:\/\//i.test(val)) { alert(tx("The address must start with https:// so your data travels encrypted.")); return; }
   WORKER_URL = val;
   localStorage.setItem('jdd_worker_url', val);
   document.getElementById('setupBanner').style.display = 'none';
@@ -2181,12 +2237,12 @@ function startTimer() {
   const bar = document.getElementById('progressBar');
   const t0 = new Date();
   const startedAt = String(t0.getHours()).padStart(2, '0') + ':' + String(t0.getMinutes()).padStart(2, '0');
-  if (timerEl) timerEl.textContent = 'Started ' + startedAt + ' · 0:00';
+  if (timerEl) timerEl.textContent = tx('Started') + ' ' + startedAt + ' · 0:00';
   timerInterval = setInterval(() => {
     seconds++;
     const mm = Math.floor(seconds / 60);
     const ss = String(seconds % 60).padStart(2, '0');
-    if (timerEl) timerEl.textContent = 'Started ' + startedAt + ' · ' + mm + ':' + ss;
+    if (timerEl) timerEl.textContent = tx('Started') + ' ' + startedAt + ' · ' + mm + ':' + ss;
     // Honest bar: climbs toward 92% and slows down; only the real finish sets 100%.
     if (bar) bar.style.width = (92 * (1 - Math.exp(-seconds / 90))).toFixed(1) + '%';
   }, 1000);
@@ -2199,13 +2255,13 @@ function stopTimer() {
 async function runResearch() {
   if (document.getElementById('runBtn').disabled) return;   // a search is already running
   if (!WORKER_URL) {
-    alert('Please enter and save your Worker URL first (see the banner at the top of the page).');
+    alert(tx("Please enter and save your Worker URL first (see the banner at the top of the page)."));
     return;
   }
 
   const company = document.getElementById('companyName').value.trim();
   const country = document.getElementById('companyCountry').value.trim();
-  if (!company || !country) { alert('Please enter at least a company name and country.'); return; }
+  if (!company || !country) { alert(tx("Please enter at least a company name and country.")); return; }
 
   const stillReading = attachedDocs.filter(function (d) { return d.status === 'queued' || d.status === 'extracting'; });
   if (stillReading.length) {
@@ -2215,19 +2271,19 @@ async function runResearch() {
 
   const website = document.getElementById('companyWebsite').value.trim();
   const keyPerson = document.getElementById('keyPerson').value.trim();
-  const sectors = [...document.querySelectorAll('.sector-tag.selected')].map(e => e.textContent);
+  const sectors = [...document.querySelectorAll('.sector-tag.selected')].map(e => e.getAttribute('data-value') || e.textContent);
   const notes = document.getElementById('extraNotes').value.trim();
 
   document.getElementById('runBtn').disabled = true;
-  document.getElementById('runBtn').innerHTML = '<span class="spinner"></span> &nbsp; Searching...';
+  document.getElementById('runBtn').innerHTML = '<span class="spinner"></span> &nbsp; ' + tx("Searching...");
   document.getElementById('progressPanel').classList.add('active');
   document.getElementById('resultsPanel').classList.remove('active');
 
   // Honest stages: the research runs on the server in one request, so we cannot see inside it.
   const steps = [
-    'Request prepared and sent',
-    'Research and verification running on the server (the checks are not shown one by one)',
-    'Preparing your report'
+    tx("Request prepared and sent"),
+    tx("Research and verification running on the server (the checks are not shown one by one)"),
+    tx("Preparing your report")
   ];
 
   renderProgressSteps(steps);
@@ -2265,7 +2321,7 @@ async function runResearch() {
     const docCount = attachedDocs.filter(function (d) { return d.status === 'ready' || d.status === 'failed'; }).length;
     if (docCount) {
       try {
-        document.getElementById('runBtn').innerHTML = '<span class="spinner"></span> &nbsp; Reviewing documents...';
+        document.getElementById('runBtn').innerHTML = '<span class="spinner"></span> &nbsp; ' + tx("Reviewing documents...");
         currentResult.docReview = await runDocumentPass(currentResult);
       } catch (docErr) {
         currentResult.docReview = { error: 'The document review could not run: ' + ((docErr && docErr.message) || 'unknown error') + '. The report above is unaffected.' };
@@ -2284,7 +2340,7 @@ async function runResearch() {
     document.getElementById('progressPanel').classList.remove('active');
     document.getElementById('resultsPanel').classList.add('active');
     document.getElementById('runBtn').disabled = false;
-    document.getElementById('runBtn').innerHTML = '⬡ &nbsp; Run Full Due Diligence';
+    document.getElementById('runBtn').innerHTML = t('run.btn');
   }
   runAuditFollowUp(currentResult);
 }
@@ -2626,28 +2682,28 @@ function notVerified(r) {
   return unchecked && !hasHigh;
 }
 function verdictText(band, unverified) {
-  if (unverified && !band.noScore) return 'Could not verify this company.';
-  if (band.noScore || band.insufficient) return 'Cannot tell yet.';
-  if (band.cls === 'green') return 'Nothing serious found.';
-  if (band.cls === 'amber') return 'Proceed with care.';
-  return 'Be careful. Serious concerns.';
+  if (unverified && !band.noScore) return tx("Could not verify this company.");
+  if (band.noScore || band.insufficient) return tx("Cannot tell yet.");
+  if (band.cls === 'green') return tx("Nothing serious found.");
+  if (band.cls === 'amber') return tx("Proceed with care.");
+  return tx("Be careful. Serious concerns.");
 }
 function renderSanctionsCard(r) {
   const s = r && r.sanctionsScreening;
   if (!s || typeof s !== 'object') return '';
-  const built = s.built ? ' (list copy dated ' + escapeHtml(String(s.built).slice(0, 10)) + ')' : '';
+  const built = s.built ? t('x.sanc.built',{d: escapeHtml(String(s.built).slice(0, 10))}) : '';
   let head, body, cls = '';
   if (s.outcome === 'possible_match') {
-    head = 'Possible name match'; cls = 'warn';
-    body = 'A name on an official sanctions list looks similar' + built + '. This is name similarity only and does not prove it is the same party. Check the official lists before dealing.';
+    head = t('x.sanc.poss.h'); cls = 'warn';
+    body = t('x.sanc.poss.b',{built: built});
   } else if (s.outcome === 'no_name_match') {
-    head = 'No name match';
-    body = 'The name was compared with the US, UN, UK and EU sanctions lists' + built + '. This is not a clearance: spelling variants can be missed, so a human check is still needed.';
+    head = t('x.sanc.no.h');
+    body = t('x.sanc.no.b',{built: built});
   } else {
-    head = 'Not checked'; cls = 'warn';
-    body = escapeHtml(s.note || 'Automatic sanctions screening could not be done. Use the official links.');
+    head = t('x.sanc.na.h'); cls = 'warn';
+    body = escapeHtml(s.note || t('x.sanc.na.b'));
   }
-  return '<div class="section-header">Did they appear on a sanctions list?</div><div class="soft-card ' + cls + '"><strong>' + head + '.</strong><br>' + body + '</div>';
+  return '<div class="section-header">' + t('x.sanc.title') + '</div><div class="soft-card ' + cls + '"><strong>' + head + '.</strong><br>' + body + '</div>';
 }
 function riskBand(score, r) {
   if (r && (r.score === null || r.score === undefined || r.score === '' || !isFinite(Number(r.score)))) {
@@ -2740,21 +2796,21 @@ function renderSelfCheckInner(r) {
   const sc = r.selfCheck;
   if (!sc) return '';
   if (sc.pending) {
-    return `<div class="section-header" style="margin-top:28px;">Independent Findings Check</div>
-      <div class="prose" style="color:var(--gray);"><span class="spinner"></span> &nbsp; A second, different AI is re-reading this report against the evidence. The result appears here, usually within a minute.</div>`;
+    return `<div class="section-header" style="margin-top:28px;">${tx("Independent Findings Check")}</div>
+      <div class="prose" style="color:var(--gray);"><span class="spinner"></span> &nbsp; ${tx("A second, different AI is re-reading this report against the evidence. The result appears here, usually within a minute.")}</div>`;
   }
   if (!sc.performed) {
-    return `<div class="section-header" style="margin-top:28px;">Independent Findings Check</div>
-      <div class="prose" style="color:var(--gray);">${escapeHtml(sc.note || 'The automated verification pass did not complete for this run.')}</div>`;
+    return `<div class="section-header" style="margin-top:28px;">${tx("Independent Findings Check")}</div>
+      <div class="prose" style="color:var(--gray);">${escapeHtml(sc.note || tx("The automated verification pass did not complete for this run."))}</div>`;
   }
   const claims = Array.isArray(sc.unsupportedClaims) ? sc.unsupportedClaims : [];
-  let html = '<div class="section-header" style="margin-top:28px;">Independent Findings Check</div>';
-  html += `<div class="prose" style="color:var(--gray);font-size:12px;margin-bottom:14px;">A second, independent AI pass checked the report above against the same evidence, looking only for claims that aren't actually backed by it. This is a cross-check, not a guarantee - always use your own judgment.</div>`;
+  let html = '<div class="section-header" style="margin-top:28px;">' + tx("Independent Findings Check") + '</div>';
+  html += `<div class="prose" style="color:var(--gray);font-size:12px;margin-bottom:14px;">${tx("A second, independent AI pass checked the report above against the same evidence, looking only for claims that aren't actually backed by it. This is a cross-check, not a guarantee - always use your own judgment.")}</div>`;
   if (claims.length === 0) {
-    html += '<div class="prose">No unsupported claims flagged.</div>';
+    html += '<div class="prose">' + tx("No unsupported claims flagged.") + '</div>';
   } else {
     html += `<div class="red-flags-box" style="border-left-color:var(--amber);background:rgba(129,140,248,0.08);border-color:rgba(129,140,248,0.35);">`;
-    html += `<div class="red-flags-title" style="color:var(--amber);">⚑ &nbsp;POSSIBLY UNSUPPORTED CLAIMS (${claims.length})</div>`;
+    html += `<div class="red-flags-title" style="color:var(--amber);">⚑ &nbsp;${tx("POSSIBLY UNSUPPORTED CLAIMS")} (${claims.length})</div>`;
     claims.forEach(function (c) {
       const loc = escapeHtml((c && c.location) || '');
       const claim = escapeHtml((c && c.claim) || '');
@@ -2802,7 +2858,7 @@ function confBadge(conf) {
     check_failed: ['checkfailed', 'Check Failed']
   };
   const [cls, label] = map[key] || ['unverified', escapeHtml(conf)];
-  return `<span class="confidence-badge ${cls}">${label}</span>`;
+  return `<span class="confidence-badge ${cls}">${tx(label)}</span>`;
 }
 
 function renderResults(result) {
@@ -2828,21 +2884,21 @@ function renderResults(result) {
         <div class="score-meta">${escapeHtml(result.country)} · ${escapeHtml((Array.isArray(result.sectors) ? result.sectors.join(', ') : '') || 'General')} · ${formatDate(result.date)}</div>
       </div>
       <div class="verdict-line">${escapeHtml(verdictText(band, unverified))}</div>
-      ${unverified && !band.noScore ? `<div class="unverified-note">${escapeHtml(result.country || 'This country')}'s company register could not be searched by this tool, so this company was not verified. The score is lowered for that reason. It is a gap in checking, not a finding against the company. To firm it up, search again with a company number, VAT number or website.</div>` : ''}
+      ${unverified && !band.noScore ? `<div class="unverified-note">${escapeHtml(t('x.unv',{country: result.country || t('x.thiscountry')}))}</div>` : ''}
       <div class="score-right">
         <div class="score-number">${band.noScore ? '—' : score}</div>
-        <div class="score-label">${colorLabel}</div>
-        ${(band.noScore || band.insufficient) ? '' : `<div class="scale"><i style="left:${score}%"></i></div><div class="scale-ends"><span>Walk away</span><span>Low concern</span></div>`}
-        ${band.insufficient ? `<div style="font-size:11px;margin-top:6px;max-width:260px;color:#64748b;">Only ${band.sources} source(s) found. The number above is the AI's guess and should not be relied on.</div>` : ''}
+        <div class="score-label">${tx(colorLabel)}</div>
+        ${(band.noScore || band.insufficient) ? '' : `<div class="scale"><i style="left:${score}%"></i></div><div class="scale-ends"><span>${tx("Walk away")}</span><span>${tx("Low concern")}</span></div>`}
+        ${band.insufficient ? `<div style="font-size:11px;margin-top:6px;max-width:260px;color:#64748b;">${t('x.fewsrc',{n:band.sources})}</div>` : ''}
       </div>
     </div>
   `;
 
   document.getElementById('tab-summary').innerHTML = `
-    <div class="section-header">What you need to know</div>
+    <div class="section-header">${tx("What you need to know")}</div>
     <div class="prose soft-card">${linkifyEvidence(r.executiveSummary || 'No summary available.', r.evidenceIndex)}</div>
     ${renderSanctionsCard(r)}
-    <div class="section-header">Why this score</div>
+    <div class="section-header">${tx("Why this score")}</div>
     <div class="prose">${escapeHtml(stripInternalMarkers(r.scoreRationale || ''))}</div>
   `;
 
@@ -2857,15 +2913,15 @@ function renderResults(result) {
     const med = flags.filter(f => safeSeverity(f.severity) === 'medium');
     const low = flags.filter(f => safeSeverity(f.severity) === 'low');
 
-    if (high.length) rfHTML += renderFlagBox(high, 'HIGH SEVERITY FLAGS', 'var(--red-soft)', r.evidenceIndex);
-    if (med.length) rfHTML += renderFlagBox(med, 'MEDIUM SEVERITY FLAGS', 'var(--amber)', r.evidenceIndex);
-    if (low.length) rfHTML += renderFlagBox(low, 'LOW SEVERITY FLAGS', 'var(--gray)', r.evidenceIndex);
+    if (high.length) rfHTML += renderFlagBox(high, tx("HIGH SEVERITY FLAGS"), 'var(--red-soft)', r.evidenceIndex);
+    if (med.length) rfHTML += renderFlagBox(med, tx("MEDIUM SEVERITY FLAGS"), 'var(--amber)', r.evidenceIndex);
+    if (low.length) rfHTML += renderFlagBox(low, tx("LOW SEVERITY FLAGS"), 'var(--gray)', r.evidenceIndex);
   } else {
-    rfHTML += '<div class="prose">No significant red flags identified.</div>';
+    rfHTML += '<div class="prose">' + tx("No significant red flags identified.") + '</div>';
   }
 
   if (conflicts.length > 0) {
-    rfHTML += '<div class="section-header" style="margin-top:28px;">Claim vs. Independent Findings — Conflicts</div>';
+    rfHTML += '<div class="section-header" style="margin-top:28px;">' + tx("Claim vs. Independent Findings — Conflicts") + '</div>';
     conflicts.forEach(c => {
       rfHTML += `
         <div class="conflict-box">
@@ -2886,7 +2942,7 @@ function renderResults(result) {
 
   const co = r.company || {};
   document.getElementById('tab-company').innerHTML = `
-    <div class="section-header">Registration & Legal</div>
+    <div class="section-header">${tx("Registration & Legal")}</div>
     <div class="info-grid">
       ${infoCard('Registration Status', co.registrationStatus, statusColor(co.registrationStatus), co.registrationConfidence, co.registrationSource)}
       ${infoCard('Incorporation Date', co.incorporationDate)}
@@ -2895,7 +2951,7 @@ function renderResults(result) {
       ${infoCard('Registered Address', co.registeredAddress)}
       ${infoCard('Address Type', co.addressType, addressColor(co.addressType))}
     </div>
-    <div class="section-header">Compliance & Risk</div>
+    <div class="section-header">${tx("Compliance & Risk")}</div>
     <div class="prose" style="background:#fef2f2;border-left:4px solid #f87171;padding:14px 18px;margin-bottom:16px;font-size:13px;">
       <strong>⚠ No automated sanctions database check was performed.</strong> Any sanctions status below came from the AI's reading of general web search results, not a real-time sanctions list match. Always independently confirm sanctions status yourself via the official OFAC/EU/UK/UN links before relying on it for a real decision.
     </div>
@@ -2906,13 +2962,13 @@ function renderResults(result) {
       ${infoCard('Financial Status', co.financialStatus)}
       ${infoCard('Trade History', co.tradeHistory)}
     </div>
-    ${co.additionalFindings ? `<div class="section-header">Additional Findings</div><div class="prose">${linkifyEvidence(formatFindingsRaw(co.additionalFindings), r.evidenceIndex)}</div>` : ''}
+    ${co.additionalFindings ? `<div class="section-header">${tx("Additional Findings")}</div><div class="prose">${linkifyEvidence(formatFindingsRaw(co.additionalFindings), r.evidenceIndex)}</div>` : ''}
   `;
 
   const people = onlyObjects(r.people);
   let peopleHTML = '';
   if (people.length === 0) {
-    peopleHTML = '<div class="prose">No individuals identified.</div>';
+    peopleHTML = '<div class="prose">' + tx("No individuals identified.") + '</div>';
   } else {
     people.forEach(p => {
       peopleHTML += `
@@ -2932,29 +2988,29 @@ function renderResults(result) {
       `;
     });
   }
-  document.getElementById('tab-people').innerHTML = `<div class="section-header">Board Members & Key Individuals</div>${peopleHTML}`;
+  document.getElementById('tab-people').innerHTML = `<div class="section-header">${tx("Board Members & Key Individuals")}</div>${peopleHTML}`;
 
   const bo = r.businessAndOperations || {};
   document.getElementById('tab-business').innerHTML = `
-    <div class="section-header">Business Activities</div>
+    <div class="section-header">${tx("Business Activities")}</div>
     <div class="info-grid">
       ${infoCard('Claimed Activities', bo.claimedActivities)}
       ${infoCard('Verified Activities', bo.verifiedActivities, bo.activitiesMatch === false ? 'bad' : bo.activitiesMatch === true ? 'ok' : '')}
       ${infoCard('Licences & Permits', bo.licencesAndPermits)}
       ${infoCard('Trade & Supply Chain', { __html: linkifyEvidence(formatFindingsRaw(bo.tradeAndSupplyChain), r.evidenceIndex) })}
     </div>
-    <div class="section-header">Data Sources & Registries</div>
+    <div class="section-header">${tx("Data Sources & Registries")}</div>
     <div class="info-grid">
       ${infoCard('Trade Data Sources', bo.tradeDataSources)}
       ${infoCard('Registries Searched', bo.governmentRegistriesChecked || 'See Research Records tab for details.')}
     </div>
-    ${bo.additionalFindings ? `<div class="section-header">Additional Findings</div><div class="prose">${linkifyEvidence(formatFindingsRaw(bo.additionalFindings), r.evidenceIndex)}</div>` : ''}
+    ${bo.additionalFindings ? `<div class="section-header">${tx("Additional Findings")}</div><div class="prose">${linkifyEvidence(formatFindingsRaw(bo.additionalFindings), r.evidenceIndex)}</div>` : ''}
   `;
 
   renderDocumentsTab(result);
 
   document.getElementById('tab-raw').innerHTML = `
-    <div class="section-header">Complete Research Records</div>
+    <div class="section-header">${tx("Complete Research Records")}</div>
     <div class="raw-dump">${escapeHtml(r.rawDump || JSON.stringify(r, null, 2))}</div>
   `;
 }
@@ -2976,9 +3032,9 @@ function renderFlagBox(flags, title, color, evidenceIndex) {
 function infoCard(label, value, colorClass, confidence, source) {
   return `
     <div class="info-card">
-      <div class="info-card-label">${label}</div>
-      <div class="info-card-value ${colorClass || ''}">${formatFindings(value) || 'Not found'} ${confBadge(confidence)}</div>
-      ${source ? `<div class="evidence-trail"><span class="ev-source">Source:</span> ${escapeHtml(source)}</div>` : ''}
+      <div class="info-card-label">${tx(label)}</div>
+      <div class="info-card-value ${colorClass || ''}">${formatFindings(value) || tx('Not found')} ${confBadge(confidence)}</div>
+      ${source ? `<div class="evidence-trail"><span class="ev-source">${tx('Source:')}</span> ${escapeHtml(source)}</div>` : ''}
     </div>
   `;
 }
@@ -2989,7 +3045,7 @@ function badge(label, status) {
   const cls = s === 'clear' ? 'clear' : isFlag ? 'flagged' : 'unknown';
   const icon = s === 'clear' ? '✓' : isFlag ? '✕' : '?';
   const note = s.indexOf('check_failed') === 0 ? ' — check failed' : s.indexOf('not_checked') === 0 ? ' — not checked' : s.indexOf('not_found') === 0 ? ' — not found' : '';
-  return `<div class="check-badge ${cls}">${icon} ${label}${note}</div>`;
+  return `<div class="check-badge ${cls}">${icon} ${tx(label)}${note}</div>`;
 }
 
 function statusColor(s) {
@@ -3046,7 +3102,7 @@ function saveToHistory() {
   const idx = researchHistory.findIndex(h => h.company === currentResult.company && h.country === currentResult.country && h.date === currentResult.date);
   if (idx === -1) researchHistory.unshift(historySafe(currentResult));
   persistHistory();
-  alert('Saved to history.');
+  alert(tx("Saved to history."));
 }
 
 function renderHistory() {
@@ -3089,7 +3145,7 @@ function renderHistory() {
 }
 
 function clearAllHistory() {
-  if (!researchHistory.length) { alert('History is already empty.'); return; }
+  if (!researchHistory.length) { alert(tx("History is already empty.")); return; }
   if (!confirm('Delete ALL ' + researchHistory.length + ' saved research entries from this browser? This cannot be undone.')) return;
   researchHistory.length = 0;
   localStorage.removeItem('jdd_history');
@@ -3315,6 +3371,8 @@ function resetSearch() {
 }
 
 initSetupBanner();
+applyTranslations();
+renderLanguageToggle();
 
 function forceEmptyForm() {
   ['companyName', 'companyCountry', 'companyWebsite', 'keyPerson', 'extraNotes'].forEach(function (id) {

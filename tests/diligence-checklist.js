@@ -25,5 +25,6 @@ module.exports = [
   { n: 10, group: 'Second check', text: 'If the second AI\'s check cannot be reached, the report stays and a plain note says so' },
   { n: 11, group: 'Waiting', text: 'While a search runs, the page says it usually takes 2 to 4 minutes, shows the start time, and the bar never reaches 100% until the search really finishes' },
   { n: 12, group: 'Waiting', text: 'A company whose register could not be searched is headed "Could not verify this company", says which country register was missing, and still shows its lowered score' },
-  { n: 13, group: 'History', text: 'A finished report is really saved to History, and is still there after the page is reloaded' }
+  { n: 13, group: 'History', text: 'A finished report is really saved to History, and is still there after the page is reloaded' },
+  { n: 14, group: 'Language', text: 'An EN / ES switch in the top right changes the screen between English and Spanish, remembers the choice after a reload, and still sends English sector names to the research' }
 ];
