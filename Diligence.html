@@ -783,6 +783,9 @@ input, select, textarea { border-radius: 12px !important; font-size: 17px; }
 .setup-banner { border-radius: 14px; }
 /* Font (chosen option 2): Plus Jakarta Sans everywhere */
 *, *::before, *::after { font-family: 'Plus Jakarta Sans', -apple-system, system-ui, sans-serif !important; }
+/* Waiting window: a pop-up over the page, page dimmed behind it */
+.progress-panel.active { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 92vw); max-height: 88vh; overflow: auto; z-index: 1000; border: 0; border-radius: 20px; padding: 28px 24px; margin: 0; box-shadow: 0 0 0 100vmax rgba(15,23,42,.6), 0 20px 60px rgba(0,0,0,.35); }
+.progress-title { font-size: 20px !important; letter-spacing: 0 !important; text-transform: none !important; }
 </style>
 </head>
 <body>
