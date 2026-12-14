@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
   Diligence-v33.html
-  Jericho Due Diligence Engine - front end - VERSION v33
+  Due Diligence - front end - VERSION v33
   Previous version: v32.  Pairs with Cloudflare Worker diligence-worker-v14.js
   (NO Worker change is required for v33 - front-end only. The two new check
   groups below run on the device and send nothing. The page as a whole does use
@@ -87,7 +87,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Jericho Due Diligence Engine</title>
+<title>Due Diligence</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
@@ -768,6 +768,18 @@ color: #4f46e5;
 .flag-fold summary::after { content: ' ⌄'; color: #94a3b8; }
 .flag-fold .flag-body { padding: 4px 0 6px; font-size: 14px; line-height: 1.6; }
 .red-flags-box { border-radius: 14px; }
+/* Main page look (chosen option A): grouped iPhone-style form */
+body { background: #f2f2f7; }
+.logo-name { font-size: 30px !important; letter-spacing: 0 !important; text-transform: none !important; color: #1c1c1e !important; font-weight: 800; }
+.logo-sub { letter-spacing: 0 !important; text-transform: none !important; font-size: 14px !important; color: #8a8a8e !important; }
+.nav-btn { border-radius: 12px; font-size: 15px; letter-spacing: 0 !important; text-transform: none !important; padding: 10px 18px; }
+.search-panel { border-radius: 16px; border: 0; box-shadow: none; }
+.panel-title { font-size: 20px; letter-spacing: 0 !important; text-transform: none !important; color: #1c1c1e; }
+.form-group label { letter-spacing: 0 !important; text-transform: none !important; font-size: 13px; color: #8a8a8e; }
+input, select, textarea { border-radius: 12px !important; font-size: 17px; }
+.sector-tag { border-radius: 99px; letter-spacing: 0 !important; text-transform: none !important; font-size: 14px; }
+.sector-tag.selected { background: #007aff; color: #fff; border-color: #007aff; }
+.setup-banner { border-radius: 14px; }
 </style>
 </head>
 <body>
@@ -776,8 +788,8 @@ color: #4f46e5;
   <!-- Header -->
   <div class="header">
     <div class="logo-block">
-      <div class="logo-name">Jericho</div>
-      <div class="logo-sub">Due Diligence Engine · v33</div>
+      <div class="logo-name">Due Diligence</div>
+      <div class="logo-sub">Check a company before you deal with it</div>
     </div>
     <div class="header-right">
       <button class="nav-btn active" onclick="resetSearch()">New Research</button>
@@ -3214,7 +3226,7 @@ function exportPDF() {
   <div style="font-family:monospace;font-size:11px;letter-spacing:3px;color:var(--red);margin-bottom:12px;">STRICTLY CONFIDENTIAL</div>
   <div class="co-name">${E(currentResult.company)}</div>
   <div class="meta">${E(currentResult.country)} · ${E((Array.isArray(currentResult.sectors) ? currentResult.sectors.join(', ') : '') || 'General')} · Report Date: ${formatDate(currentResult.date)}</div>
-  <div class="meta" style="margin-top:4px;">Prepared by: Jericho Due Diligence Engine</div>
+  <div class="meta" style="margin-top:4px;">Prepared by: Due Diligence</div>
   <div class="score-box ${band.cls}" style="margin-top:16px;">
     <div class="score-num">${band.noScore ? '—' : score + '/100'}</div>
     <div style="font-size:11px;letter-spacing:2px;font-family:monospace;">${colorLabel}</div>
@@ -3264,8 +3276,8 @@ ${docReviewForPDF()}
 
 
 <div class="footer">
-  <div class="confidential">STRICTLY CONFIDENTIAL — JERICHO DUE DILIGENCE ENGINE</div>
-  <div style="margin-top:6px;">This report is generated for internal screening purposes only. All findings should be verified by qualified legal and compliance professionals before commercial decisions are made. © Jericho ${new Date().getFullYear()}</div>
+  <div class="confidential">STRICTLY CONFIDENTIAL — DUE DILIGENCE</div>
+  <div style="margin-top:6px;">This report is generated for internal screening purposes only. All findings should be verified by qualified legal and compliance professionals before commercial decisions are made. © ${new Date().getFullYear()}</div>
 </div>
 </body>
 </html>
