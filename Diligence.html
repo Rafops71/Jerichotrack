@@ -786,6 +786,24 @@ input, select, textarea { border-radius: 12px !important; font-size: 17px; }
 /* Waiting window: a pop-up over the page, page dimmed behind it */
 .progress-panel.active { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 92vw); max-height: 88vh; overflow: auto; z-index: 1000; border: 0; border-radius: 20px; padding: 28px 24px; margin: 0; box-shadow: 0 0 0 100vmax rgba(15,23,42,.6), 0 20px 60px rgba(0,0,0,.35); }
 .progress-title { font-size: 20px !important; letter-spacing: 0 !important; text-transform: none !important; }
+/* Colour scheme (chosen option A, navy): coloured header band, tinted page, accent stripe on cards */
+body { background: #e8eef7 !important; }
+body::before, body::after { display: none !important; }
+.header { background: linear-gradient(135deg,#0f2a4d,#1e4f8a) !important; border-radius: 0 0 24px 24px; padding: 22px 24px 20px !important; margin: 0 -24px 22px !important; border: 0 !important; }
+.logo-name { color: #fff !important; }
+.logo-sub { color: #c9d9ee !important; }
+.header .nav-btn { background: rgba(255,255,255,.16) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.55) !important; }
+.header .nav-btn.active { background: #fff !important; color: #1e4f8a !important; }
+.header .lang-btn { border-color: rgba(255,255,255,.7) !important; color: #fff !important; }
+.header .lang-btn-active { background: #fff !important; color: #1e4f8a !important; }
+.search-panel { background: #fff !important; border-top: 6px solid #1e4f8a !important; box-shadow: 0 8px 24px rgba(15,42,77,.12) !important; }
+.panel-title { color: #1e4f8a !important; font-weight: 800; }
+.form-group label { color: #1e4f8a !important; font-weight: 700; }
+.search-panel input, .search-panel select, .search-panel textarea { background: #f3f7fc !important; border: 1.5px solid #e3ecf8 !important; }
+.sector-tag { background: #e3ecf8 !important; border-color: transparent !important; color: #222 !important; }
+.sector-tag.selected { background: #1e4f8a !important; color: #fff !important; }
+.run-btn { background: linear-gradient(135deg,#0f2a4d,#1e4f8a) !important; color: #fff !important; border: 0 !important; border-radius: 16px !important; }
+.setup-banner { background: #fff !important; border: 1px solid #e3ecf8 !important; }
 /* Language toggle (top right), same look as the Platform project's EN / ES buttons */
 .lang-toggle { display: inline-flex; gap: 2px; align-items: center; }
 .lang-btn { background: transparent; border: 1px solid #1e3a5f; color: #1e3a5f; font-size: 13px; font-weight: 700; letter-spacing: .5px; line-height: 1; padding: 8px 12px; border-radius: 10px; cursor: pointer; min-height: 36px; }
