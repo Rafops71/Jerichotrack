@@ -1446,6 +1446,7 @@ export default {
     /* ---------------- MODE: full report (default) ---------------- */
 
     const prompt = body.prompt;
+    const __t0 = Date.now(); const __tm = {};
     const companyName = body.companyName || "";
     const companyCountry = body.companyCountry || "";
     const companyWebsite = body.companyWebsite || "";
@@ -1788,7 +1789,9 @@ export default {
       "space partway through - never leave the JSON object unfinished.";
 
     try {
+      __tm.evidenceMs = Date.now() - __t0; __tm.promptChars = fullPrompt.length;
       const response = await callMistral(env, fullPrompt, 8000, 0.2);
+      __tm.mainAiMs = Date.now() - __t0 - __tm.evidenceMs;
 
       if (!response.ok) {
         const errText = await response.text().catch(function () { return ""; });
@@ -1866,7 +1869,9 @@ export default {
             "\"claim\": \"<short quote or paraphrase of the specific claim>\", \"issue\": \"<why this is not supported by the evidence>\" } ] }\n" +
             "If you find no issues, return { \"unsupportedClaims\": [] }.";
 
+          const __ta = Date.now();
           const auditResp = await callMistral(env, auditPrompt, 2000, 0.1);
+          __tm.auditAiMs = Date.now() - __ta;
 
           if (auditResp.ok) {
             const auditData = await auditResp.json();
@@ -1889,6 +1894,7 @@ export default {
         text = JSON.stringify(reportObj);
       }
 
+      __tm.totalMs = Date.now() - __t0; console.log("TIMING " + JSON.stringify(__tm));
       return json({ content: [{ type: "text", text: text }] });
     } catch (err) {
       return json({ error: "Request failed", message: err.message }, 502);
