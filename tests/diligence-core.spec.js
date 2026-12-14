@@ -236,3 +236,20 @@ test('@robot DilItem12_unverified_company_is_not_called_risky', async ({ page })
   await expect(b).not.toContainText('Serious concerns');
   expect(errors).toEqual([]);
 });
+
+test('@robot DilItem13_history_really_saves_and_survives_reload', async ({ page }) => {
+  const errors = await open(page);
+  const dialogs = [];
+  page.on('dialog', d => { dialogs.push(d.message()); d.dismiss(); });
+  await page.evaluate(() => {
+    const raw = normalizeReport({ score: 70, executiveSummary: 'Saved summary', company: {}, redFlags: [], people: [] });
+    currentResult = { company: 'Persist Co', country: 'France', date: new Date().toISOString(), raw };
+    researchHistory.unshift(historySafe(currentResult));
+    persistHistory();
+  });
+  expect(dialogs, 'a save error appeared').toEqual([]);
+  await page.reload();
+  const names = await page.evaluate(() => researchHistory.map(h => h.company));
+  expect(names).toContain('Persist Co');
+  expect(errors).toEqual([]);
+});

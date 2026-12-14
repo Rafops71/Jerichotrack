@@ -944,7 +944,7 @@ let researchHistory = [];
 try { const h = JSON.parse(localStorage.getItem('jdd_history') || '[]'); researchHistory = Array.isArray(h) ? h.filter(function (x) { return x && typeof x === 'object'; }) : []; }
 catch (e) { researchHistory = []; }   // damaged saved history must never stop the page loading
 function persistHistory() {
-  try { persistHistory(); return true; }
+  try { localStorage.setItem('jdd_history', JSON.stringify(researchHistory)); return true; }
   catch (e) { alert('Could not save to history (the browser storage may be full). Use Clear all history or Delete to make room.'); return false; }
 }
 let WORKER_URL = localStorage.getItem('jdd_worker_url') || '';
