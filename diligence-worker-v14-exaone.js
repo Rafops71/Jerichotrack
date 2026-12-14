@@ -1826,6 +1826,20 @@ export default {
     try { sanctionsScreen = await runSanctionsScreen(env, [companyName, keyPerson]); }
     catch (eS) { sanctionsScreen = { outcome: "not_available", note: "Sanctions screening threw an error." }; }
 
+    // Early look for the page: sources, sanctions and registry result in about 20 s, before the AI writes anything.
+    if (body.evidenceOnly === true) {
+      __tm.evidenceMs = Date.now() - __t0; console.log("TIMING " + JSON.stringify(__tm));
+      return json({
+        evidencePreview: {
+          sources: Object.keys(evidenceIndexMap).map(function (k) { var v = evidenceIndexMap[k]; return { id: k, url: v.url || "", title: v.title || "", tier: v.tier || "" }; }),
+          sanctions: { outcome: sanctionsScreen && sanctionsScreen.outcome || "not_available",
+            checked: (sanctionsScreen && sanctionsScreen.results || []).length,
+            candidates: (sanctionsScreen && sanctionsScreen.results || []).reduce(function (n, x) { return n + (x.matches ? x.matches.length : 0); }, 0) },
+          registry: { outcome: registryResult ? registryResult.outcome : "not_attempted_no_identifier" }
+        }
+      });
+    }
+
     const registryBlock =
       "OFFICIAL COMPANY REGISTRY CHECK (performed live by this Worker, or explicitly not performed - read the OUTCOME):\n" +
       (registryEid ? "EVIDENCE ID: [" + registryEid + "]\n" : "") +
@@ -1875,8 +1889,8 @@ export default {
 
       let data = await response.json();
       let choice = data.choices && data.choices[0];
-      if (choice && choice.finish_reason && choice.finish_reason !== "stop") {
-        // cut off: try once more before giving up
+      if (choice && choice.finish_reason && choice.finish_reason !== "stop" && (Date.now() - __t0) < 120000) {
+        // cut off early enough that a second try fits in the time budget: try once more
         const retry = await callMistral(env, fullPrompt, 8000, 0.2);
         if (retry.ok) {
           const d2 = await retry.json();
