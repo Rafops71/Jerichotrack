@@ -1110,7 +1110,7 @@ async function callMistral(env, prompt, maxTokens, temperature) {
     return rf.ok ? rf : plainResponse(502, { error: "all_ai_services_failed", attempts: attempts });
   }
   if (env.EXAONE_API_KEY) {
-    const r0 = await callOpenAICompatible(EXAONE_URL, env.EXAONE_API_KEY, EXAONE_MODEL, prompt, Math.max(maxTokens * 2, maxTokens + 6000), temperature, { reasoning_effort: "low", stream: true });
+    const r0 = await callOpenAICompatible(EXAONE_URL, env.EXAONE_API_KEY, EXAONE_MODEL, prompt, Math.max(maxTokens * 2, maxTokens + 12000), temperature, { reasoning_effort: "low", stream: true });
     const r = await collectStream(r0);
     if (r.ok) return r;
     await note("EXAONE", r);
@@ -1873,8 +1873,16 @@ export default {
         return json({ error: "AI service error", status: response.status, detail: errText.slice(0, 900) }, response.status);
       }
 
-      const data = await response.json();
-      const choice = data.choices && data.choices[0];
+      let data = await response.json();
+      let choice = data.choices && data.choices[0];
+      if (choice && choice.finish_reason && choice.finish_reason !== "stop") {
+        // cut off: try once more before giving up
+        const retry = await callMistral(env, fullPrompt, 8000, 0.2);
+        if (retry.ok) {
+          const d2 = await retry.json();
+          if (d2.choices && d2.choices[0]) { data = d2; choice = d2.choices[0]; }
+        }
+      }
       let text = cleanModelText(choice && choice.message && choice.message.content);
 
       if (choice && choice.finish_reason && choice.finish_reason !== "stop") {
