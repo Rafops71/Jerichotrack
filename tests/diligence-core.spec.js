@@ -221,3 +221,18 @@ test('@robot DilItem11_waiting_screen_is_honest', async ({ page }) => {
   await page.evaluate(() => stopTimer());
   expect(errors).toEqual([]);
 });
+
+test('@robot DilItem12_unverified_company_is_not_called_risky', async ({ page }) => {
+  const errors = await open(page);
+  await page.evaluate(() => {
+    const raw = normalizeReport({ score: 45, executiveSummary: 'x', company: { registrationStatus: 'unclear', registrationConfidence: 'not_checked' }, redFlags: [{ category: 'c', severity: 'medium', description: 'd' }], people: [] });
+    currentResult = { company: 'Panis', country: 'Belgium', date: new Date().toISOString(), raw };
+    renderResults(currentResult);
+  });
+  const b = page.locator('#scoreBanner');
+  await expect(b).toContainText('Could not verify this company');
+  await expect(b).toContainText("Belgium's company register could not be searched");
+  await expect(b).toContainText('45');
+  await expect(b).not.toContainText('Serious concerns');
+  expect(errors).toEqual([]);
+});

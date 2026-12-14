@@ -758,6 +758,7 @@ color: #4f46e5;
 .score-banner.red .verdict-line { color: #b91c1c; } .score-banner.gray .verdict-line { color: #475569; }
 .score-banner .score-right { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; }
 .score-banner .score-number { font-size: 44px; }
+.unverified-note { order: -1; font-size: 14px; line-height: 1.5; color: #475569; background: rgba(255,255,255,.7); border-radius: 12px; padding: 10px 12px; }
 .scale { flex-basis: 100%; height: 10px; border-radius: 5px; position: relative; margin-top: 8px; background: linear-gradient(90deg,#ef4444,#facc15,#22c55e); }
 .scale i { position: absolute; top: -6px; width: 4px; height: 22px; background: #111; border-radius: 2px; margin-left: -2px; }
 .scale-ends { flex-basis: 100%; display: flex; justify-content: space-between; font-size: 12px; color: #64748b; }
@@ -2612,7 +2613,17 @@ function formatFindings(val) {
 }
 // Fewer than this many cited sources = not enough to call a company low or moderate risk.
 const MIN_SOURCES_FOR_RISK = 3;
-function verdictText(band) {
+function notVerified(r) {
+  const co = (r && r.company) || {};
+  const conf = String(co.registrationConfidence || '').toLowerCase();
+  const st = String(co.registrationStatus || '').toLowerCase();
+  const flags = (Array.isArray(r && r.redFlags) ? r.redFlags : []).filter(f => f && typeof f === 'object');
+  const hasHigh = flags.some(f => safeSeverity(f.severity) === 'high');
+  const unchecked = conf === 'not_checked' || conf === 'check_failed' || conf === 'not_found' || conf === '' || st === 'unclear' || st === 'unknown' || st === '';
+  return unchecked && !hasHigh;
+}
+function verdictText(band, unverified) {
+  if (unverified && !band.noScore) return 'Could not verify this company.';
   if (band.noScore || band.insufficient) return 'Cannot tell yet.';
   if (band.cls === 'green') return 'Nothing serious found.';
   if (band.cls === 'amber') return 'Proceed with care.';
@@ -2803,8 +2814,9 @@ function renderResults(result) {
 
   const score = clampScore(r.score);
   const band = riskBand(score, r);
-  const colorClass = band.cls;
-  const colorLabel = band.label;
+  const unverified = notVerified(r);
+  const colorClass = (unverified && !band.noScore) ? 'gray' : band.cls;
+  const colorLabel = (unverified && !band.noScore && !band.insufficient) ? 'SCORE LOWERED: NOT VERIFIED' : band.label;
 
   document.getElementById('scoreBanner').innerHTML = `
     <div class="score-banner ${colorClass}">
@@ -2812,7 +2824,8 @@ function renderResults(result) {
         <div class="score-company">${escapeHtml(result.company)}</div>
         <div class="score-meta">${escapeHtml(result.country)} · ${escapeHtml((Array.isArray(result.sectors) ? result.sectors.join(', ') : '') || 'General')} · ${formatDate(result.date)}</div>
       </div>
-      <div class="verdict-line">${escapeHtml(verdictText(band))}</div>
+      <div class="verdict-line">${escapeHtml(verdictText(band, unverified))}</div>
+      ${unverified && !band.noScore ? `<div class="unverified-note">${escapeHtml(result.country || 'This country')}'s company register could not be searched by this tool, so this company was not verified. The score is lowered for that reason. It is a gap in checking, not a finding against the company. To firm it up, search again with a company number, VAT number or website.</div>` : ''}
       <div class="score-right">
         <div class="score-number">${band.noScore ? '—' : score}</div>
         <div class="score-label">${colorLabel}</div>
