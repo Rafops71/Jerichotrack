@@ -268,7 +268,7 @@ test('@robot DilItem14_language_switch_english_spanish', async ({ page }) => {
   const sectors = await page.evaluate(() => [...document.querySelectorAll('.sector-tag.selected')].map(e => e.getAttribute('data-value')));
   expect(sectors).toEqual(['Mining & Metals']);
   await page.evaluate(() => {
-    const raw = normalizeReport({ score: 70, executiveSummary: 'x', company: { registrationStatus: 'active', registrationConfidence: 'verified' }, redFlags: [], people: [] });
+    const raw = normalizeReport({ score: 80, executiveSummary: 'x', company: { registrationStatus: 'active', registrationConfidence: 'verified' }, redFlags: [], people: [], evidenceIndex: { E1: {}, E2: {}, E3: {} } });
     currentResult = { company: 'Co', country: 'Belgium', date: new Date().toISOString(), raw };
     document.getElementById('resultsPanel').classList.add('active');
     renderResults(currentResult);
