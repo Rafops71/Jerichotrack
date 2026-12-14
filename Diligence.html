@@ -751,6 +751,23 @@ color: #4f46e5;
 .mech-table td { padding:6px 10px; border-bottom:1px solid var(--border); color:var(--gray-light); vertical-align:top; }
 .mech-table td:first-child { font-family:'DM Mono',monospace; font-size:11px; color:var(--gray); width:38%; }
 .doc-audit { margin-top:22px; padding-top:14px; border-top:1px solid var(--border); font-size:11px; color:var(--gray); font-family:'DM Mono',monospace; line-height:1.7; }
+/* Guided look (chosen option D): plain answer first, soft rounded cards, big type */
+.score-banner { flex-direction: column; align-items: stretch; gap: 10px; border-radius: 18px; padding: 22px 20px; }
+.score-banner .verdict-line { order: -1; font-size: 30px; font-weight: 800; line-height: 1.15; font-family: 'DM Sans', sans-serif; }
+.score-banner.green .verdict-line { color: var(--green-soft); } .score-banner.amber .verdict-line { color: #b45309; }
+.score-banner.red .verdict-line { color: #b91c1c; } .score-banner.gray .verdict-line { color: #475569; }
+.score-banner .score-right { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; }
+.score-banner .score-number { font-size: 44px; }
+.scale { flex-basis: 100%; height: 10px; border-radius: 5px; position: relative; margin-top: 8px; background: linear-gradient(90deg,#ef4444,#facc15,#22c55e); }
+.scale i { position: absolute; top: -6px; width: 4px; height: 22px; background: #111; border-radius: 2px; margin-left: -2px; }
+.scale-ends { flex-basis: 100%; display: flex; justify-content: space-between; font-size: 12px; color: #64748b; }
+.soft-card { background: #f2f4f8; border-radius: 14px; padding: 14px 16px; font-size: 15px; line-height: 1.6; margin-bottom: 20px; color: #1e293b; }
+.soft-card.warn { background: #fef3c7; }
+.flag-fold { display: block; }
+.flag-fold summary { cursor: pointer; padding: 6px 0; font-size: 15px; list-style: none; }
+.flag-fold summary::after { content: ' ⌄'; color: #94a3b8; }
+.flag-fold .flag-body { padding: 4px 0 6px; font-size: 14px; line-height: 1.6; }
+.red-flags-box { border-radius: 14px; }
 </style>
 </head>
 <body>
@@ -2576,6 +2593,29 @@ function formatFindings(val) {
 }
 // Fewer than this many cited sources = not enough to call a company low or moderate risk.
 const MIN_SOURCES_FOR_RISK = 3;
+function verdictText(band) {
+  if (band.noScore || band.insufficient) return 'Cannot tell yet.';
+  if (band.cls === 'green') return 'Nothing serious found.';
+  if (band.cls === 'amber') return 'Proceed with care.';
+  return 'Be careful. Serious concerns.';
+}
+function renderSanctionsCard(r) {
+  const s = r && r.sanctionsScreening;
+  if (!s || typeof s !== 'object') return '';
+  const built = s.built ? ' (list copy dated ' + escapeHtml(String(s.built).slice(0, 10)) + ')' : '';
+  let head, body, cls = '';
+  if (s.outcome === 'possible_match') {
+    head = 'Possible name match'; cls = 'warn';
+    body = 'A name on an official sanctions list looks similar' + built + '. This is name similarity only and does not prove it is the same party. Check the official lists before dealing.';
+  } else if (s.outcome === 'no_name_match') {
+    head = 'No name match';
+    body = 'The name was compared with the US, UN, UK and EU sanctions lists' + built + '. This is not a clearance: spelling variants can be missed, so a human check is still needed.';
+  } else {
+    head = 'Not checked'; cls = 'warn';
+    body = escapeHtml(s.note || 'Automatic sanctions screening could not be done. Use the official links.');
+  }
+  return '<div class="section-header">Did they appear on a sanctions list?</div><div class="soft-card ' + cls + '"><strong>' + head + '.</strong><br>' + body + '</div>';
+}
 function riskBand(score, r) {
   if (r && (r.score === null || r.score === undefined || r.score === '' || !isFinite(Number(r.score)))) {
     return { cls: 'gray', label: 'NO SCORE — RISK NOT DETERMINED', sources: 0, insufficient: false, noScore: true };
@@ -2753,18 +2793,21 @@ function renderResults(result) {
         <div class="score-company">${escapeHtml(result.company)}</div>
         <div class="score-meta">${escapeHtml(result.country)} · ${escapeHtml((Array.isArray(result.sectors) ? result.sectors.join(', ') : '') || 'General')} · ${formatDate(result.date)}</div>
       </div>
+      <div class="verdict-line">${escapeHtml(verdictText(band))}</div>
       <div class="score-right">
         <div class="score-number">${band.noScore ? '—' : score}</div>
         <div class="score-label">${colorLabel}</div>
+        ${(band.noScore || band.insufficient) ? '' : `<div class="scale"><i style="left:${score}%"></i></div><div class="scale-ends"><span>Walk away</span><span>Low concern</span></div>`}
         ${band.insufficient ? `<div style="font-size:11px;margin-top:6px;max-width:260px;color:#64748b;">Only ${band.sources} source(s) found. The number above is the AI's guess and should not be relied on.</div>` : ''}
       </div>
     </div>
   `;
 
   document.getElementById('tab-summary').innerHTML = `
-    <div class="section-header">Executive Summary</div>
-    <div class="prose">${linkifyEvidence(r.executiveSummary || 'No summary available.', r.evidenceIndex)}</div>
-    <div class="section-header">Score Rationale</div>
+    <div class="section-header">What you need to know</div>
+    <div class="prose soft-card">${linkifyEvidence(r.executiveSummary || 'No summary available.', r.evidenceIndex)}</div>
+    ${renderSanctionsCard(r)}
+    <div class="section-header">Why this score</div>
     <div class="prose">${escapeHtml(stripInternalMarkers(r.scoreRationale || ''))}</div>
   `;
 
@@ -2886,10 +2929,10 @@ function renderFlagBox(flags, title, color, evidenceIndex) {
     <div class="red-flags-box" style="border-left-color:${color};background:${color}18;border-color:${color}55;">
       <div class="red-flags-title" style="color:${color};">⚑ &nbsp;${title} (${flags.length})</div>
       ${flags.map(f => `
-        <div class="flag-item">
-          <div class="flag-icon" style="color:${color};">▲</div>
-          <div><strong style="color:${color};">[${escapeHtml(f.category)}]</strong> ${linkifyEvidence(f.description, evidenceIndex)} ${(function(){ const g = guardConfidence(f.confidence, f.description); return confBadge(g.conf) + g.warn; })()}</div>
-        </div>
+        <details class="flag-item flag-fold" open>
+          <summary><strong style="color:${color};">${escapeHtml(f.category)}</strong></summary>
+          <div class="flag-body">${linkifyEvidence(f.description, evidenceIndex)} ${(function(){ const g = guardConfidence(f.confidence, f.description); return confBadge(g.conf) + g.warn; })()}</div>
+        </details>
       `).join('')}
     </div>
   `;
