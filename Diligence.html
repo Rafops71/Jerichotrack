@@ -878,12 +878,12 @@ input, select, textarea { border-radius: 12px !important; font-size: 17px; }
     <!-- Progress -->
     <div class="progress-panel" id="progressPanel">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
-        <div class="progress-title" style="margin-bottom:0;">⬡ &nbsp; Research in progress — please wait</div>
-        <div style="font-family:'DM Mono',monospace;font-size:22px;font-weight:bold;color:#000000;letter-spacing:2px;background:#ffffff;padding:8px 16px;border-radius:4px;border:2px solid #000000;" id="runTimer">00:00</div>
+        <div class="progress-title" style="margin-bottom:0;">Checking the company</div>
+        <div style="font-size:14px;font-weight:600;color:#1c1c1e;letter-spacing:0;background:#ffffff;padding:6px 12px;border-radius:12px;border:1px solid #cbd5e1;" id="runTimer"></div>
       </div>
       <div class="progress-bar-wrap"><div class="progress-bar" id="progressBar"></div></div>
       <div class="progress-steps" id="progressSteps"></div>
-      <div style="margin-top:16px;font-size:11px;color:#999;font-family:'DM Mono',monospace;">ℹ Reports can take up to a minute due to free-tier rate limits on the reasoning step. This is normal — no need to refresh or resubmit.</div>
+      <div style="margin-top:16px;font-size:13px;color:#8a8a8e;">Usually 2 to 4 minutes. Writing the report is the slow part. The bar slows down near the end rather than pretending to be finished. No need to refresh or resubmit.</div>
     </div>
 
     <!-- Results -->
@@ -2174,12 +2174,17 @@ let timerInterval = null;
 function startTimer() {
   let seconds = 0;
   const timerEl = document.getElementById('runTimer');
-  if (timerEl) timerEl.textContent = '00:00';
+  const bar = document.getElementById('progressBar');
+  const t0 = new Date();
+  const startedAt = String(t0.getHours()).padStart(2, '0') + ':' + String(t0.getMinutes()).padStart(2, '0');
+  if (timerEl) timerEl.textContent = 'Started ' + startedAt + ' · 0:00';
   timerInterval = setInterval(() => {
     seconds++;
-    const mm = String(Math.floor(seconds / 60)).padStart(2, '0');
+    const mm = Math.floor(seconds / 60);
     const ss = String(seconds % 60).padStart(2, '0');
-    if (timerEl) timerEl.textContent = mm + ':' + ss;
+    if (timerEl) timerEl.textContent = 'Started ' + startedAt + ' · ' + mm + ':' + ss;
+    // Honest bar: climbs toward 92% and slows down; only the real finish sets 100%.
+    if (bar) bar.style.width = (92 * (1 - Math.exp(-seconds / 90))).toFixed(1) + '%';
   }, 1000);
 }
 
@@ -2297,7 +2302,7 @@ async function animateProgress(steps) {
   const mark = (i, cls) => { const el = document.getElementById('step-' + i); if (el) { el.classList.remove('active', 'done'); el.classList.add(cls); } };
   mark(0, 'done');
   mark(1, 'active');
-  bar.style.width = '40%';
+  bar.style.width = '3%';
 }
 function finishProgress() {
   const bar = document.getElementById('progressBar');

@@ -202,3 +202,22 @@ test('@robot DilItem10_second_check_unreachable_keeps_the_report', async ({ page
   await expect(page.locator('#tab-summary')).toContainText('A summary');
   expect(errors).toEqual([]);
 });
+
+test('@robot DilItem11_waiting_screen_is_honest', async ({ page }) => {
+  const errors = await open(page);
+  await page.evaluate(() => {
+    document.getElementById('progressPanel').classList.add('active');
+    renderProgressSteps(['a', 'b', 'c']);
+    startTimer();
+    window.__real = { setInterval: window.setInterval };
+  });
+  await expect(page.locator('#progressPanel')).toContainText('Usually 2 to 4 minutes');
+  await expect(page.locator('#progressPanel')).not.toContainText('up to a minute');
+  await expect(page.locator('#runTimer')).toContainText('Started');
+  await page.waitForTimeout(2500);
+  const w = await page.evaluate(() => parseFloat(document.getElementById('progressBar').style.width));
+  expect(w).toBeGreaterThan(0);
+  expect(w).toBeLessThan(92.1);
+  await page.evaluate(() => stopTimer());
+  expect(errors).toEqual([]);
+});

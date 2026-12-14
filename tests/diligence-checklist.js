@@ -22,5 +22,6 @@ module.exports = [
   { n: 7, group: 'Export',      text: 'If the browser blocks the PDF window, a clear message appears' },
   { n: 8, group: 'History',     text: 'A history entry saved by an older version still opens' },
   { n: 9, group: 'Second check', text: 'The report shows first; the second AI\'s check says it is running, then fills in its findings, shown as plain text' },
-  { n: 10, group: 'Second check', text: 'If the second AI\'s check cannot be reached, the report stays and a plain note says so' }
+  { n: 10, group: 'Second check', text: 'If the second AI\'s check cannot be reached, the report stays and a plain note says so' },
+  { n: 11, group: 'Waiting', text: 'While a search runs, the page says it usually takes 2 to 4 minutes, shows the start time, and the bar never reaches 100% until the search really finishes' }
 ];
