@@ -144,13 +144,12 @@ async function sandboxIsReady() {
    *   node scripts/run-robot.js desktop
    */
   const only = (process.argv[2] || '').toLowerCase();
-  if (only && only !== 'companion' && only !== 'desktop' && only !== 'diligence') {
-    console.error('Unknown app "' + only + '". Use companion, desktop, diligence, or nothing for all.');
+  if (only && only !== 'companion' && only !== 'desktop') {
+    console.error('Unknown app "' + only + '". Use companion, desktop, or nothing for all.');
     process.exit(1);
   }
   const doCompanion = !only || only === 'companion';
   const doDesktop = !only || only === 'desktop';
-  const doDiligence = !only || only === 'diligence';
 
   console.log('\n[1/5] Building the sandbox copies of the apps...');
   if (doCompanion && run('node', ['scripts/build-test-page.js', 'companion.html']).status !== 0) process.exit(1);
@@ -214,7 +213,6 @@ async function sandboxIsReady() {
   const projects = [];
   if (doCompanion) projects.push('--project=companion');
   if (doDesktop) projects.push('--project=desktop');
-  if (doDiligence) projects.push('--project=diligence');
   run('npx', ['playwright', 'test'].concat(projects));
 
   console.log('\n[5/5] Report');
