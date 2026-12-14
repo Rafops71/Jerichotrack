@@ -1,5 +1,26 @@
 # Working on JerichoTrack
 
+## Access: already set up (owner's instruction, 13 Dec 2026)
+
+You are the project manager. The owner must not have to click through dashboards or work out
+permissions. Do not ask him whether you have access. Try it first with one small read-only request.
+
+- **GitHub:** if a repository you need is not in this session, attach it yourself with `add_repo`
+  (use `access: "push"` when you need to write). Do not ask the owner to do it.
+- **Supabase:** already connected. Test: GET https://api.supabase.com/v1/projects
+- **Cloudflare:** already connected.
+  - First choice: the Cloudflare Developer Platform connector (tools named
+    `mcp__Cloudflare_Developer_Platform__*`). Verified working for Workers, KV and D1 on 13 Dec 2026.
+    Try `workers_list`.
+  - Second choice: the environment's saved token. Test: GET https://api.cloudflare.com/client/v4/user/tokens/verify
+    (it can edit Workers but cannot use Workers AI).
+  - If the connector says it needs authorizing, tell him in one line: "claude.ai, Settings,
+    Connectors, Cloudflare, Connect."
+  - R2 storage is not switched on in this Cloudflare account; tell him once if a project needs it.
+- If a request fails, say exactly which permission is missing and the single place to fix it.
+  One link, one step.
+
+
 Rafael is not a developer, and does not want to be. He wants a manager: someone
 he gives an outcome to, who executes it and comes back only when there is
 genuinely something only he can answer. Everything below serves that.
